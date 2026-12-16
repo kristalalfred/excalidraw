@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 
-import { APP_ROUTES } from "./app_routes";
 import { getOpenDrawingId, HOME_URL } from "./drawings/location";
 import { isLink, openLink } from "./drawings/openLink";
 
@@ -8,12 +7,6 @@ import type { DrawingSession } from "./drawings/DrawingSession";
 
 const ExcalidrawApp = lazy(() => import("./App"));
 const Home = lazy(() => import("./drawings/Home"));
-const PlusExport = lazy(() =>
-  import("./ExcalidrawPlusIframeExport").then((module) => ({
-    default: module.ExcalidrawPlusIframeExport,
-  })),
-);
-
 const LoadError = ({ message }: { message: string }) => (
   <div
     role="alert"
@@ -77,12 +70,9 @@ const OpenLink = ({ hash }: { hash: string }) => {
 };
 
 const Page = () => {
-  const { pathname, hash } = window.location;
+  const { hash } = window.location;
   const drawingId = getOpenDrawingId();
 
-  if (pathname === APP_ROUTES.excalidrawPlusExport) {
-    return <PlusExport />;
-  }
   if (drawingId) {
     return <OpenDrawing id={drawingId} />;
   }
