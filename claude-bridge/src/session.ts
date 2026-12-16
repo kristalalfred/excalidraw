@@ -22,6 +22,7 @@ type Hello = Extract<PageMessage, { type: "hello" }>;
 /** how long the page may take to come back, e.g. while it opens a drawing */
 const RETURN_TIMEOUT = 30_000;
 const IDLE_TIMEOUT = 30 * 60_000;
+const CLOSED_TIMEOUT = 2 * 60_000;
 const EXCHANGES_LIMIT = 20;
 
 const failure = (text: string): ToolResult => ({
@@ -71,6 +72,7 @@ export class Session {
       if (this.page === page) {
         this.page = null;
         this.failCalls();
+        this.stayAlive();
       }
     });
     this.onPage.splice(0).forEach((resolve) => resolve());
@@ -140,11 +142,13 @@ export class Session {
   }
 
   end() {
+    const { page } = this;
+    this.page = null;
     clearTimeout(this.idleTimer);
     this.claude?.close();
     this.claude = null;
     this.failCalls();
-    this.page?.close();
+    page?.close();
     this.onEnd();
   }
 
@@ -248,6 +252,9 @@ export class Session {
 
   private stayAlive() {
     clearTimeout(this.idleTimer);
-    this.idleTimer = setTimeout(() => this.end(), IDLE_TIMEOUT);
+    this.idleTimer = setTimeout(
+      () => this.end(),
+      this.page ? IDLE_TIMEOUT : CLOSED_TIMEOUT,
+    );
   }
 }
