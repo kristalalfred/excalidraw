@@ -11,15 +11,17 @@ import { useHandleAppTheme } from "../useHandleAppTheme";
 
 import { adoptBrowserDrawing } from "./adoptBrowserDrawing";
 import {
+  ApiError,
   changeDrawing,
+  changeProject,
   createDrawing,
   createProject,
   deleteDrawing,
   deleteProject,
   duplicateDrawing,
   listDrawings,
-  renameProject,
 } from "./api";
+import { AccountMenu } from "./AccountMenu";
 import { clearBrowserState } from "./browserState";
 import { DrawingCard } from "./DrawingCard";
 import { importFiles, pickFiles } from "./importFiles";
@@ -28,7 +30,7 @@ import { isInPlace, ProjectNav } from "./ProjectNav";
 
 import "./Home.scss";
 
-import type { DrawingList } from "../../drawings-server/src/types";
+import type { DrawingList, User } from "../../drawings-server/src/types";
 import type { DrawingCardActions } from "./DrawingCard";
 import type { Place } from "./ProjectNav";
 
@@ -55,7 +57,7 @@ const getPlaceUrl = (place: Place) =>
 const hasFiles = (event: React.DragEvent) =>
   event.dataTransfer.types.includes("Files");
 
-export const Home = () => {
+export const Home = ({ user }: { user: User }) => {
   const { editorTheme } = useHandleAppTheme();
   const isDark = editorTheme === THEME.DARK;
   const [list, setList] = useState<DrawingList | null>(null);
@@ -84,6 +86,10 @@ export const Home = () => {
     try {
       await action();
     } catch (error: any) {
+      if (error instanceof ApiError && error.status === 401) {
+        window.location.reload();
+        return;
+      }
       console.error(error);
       setNotice({ text: error.message });
     }
@@ -244,7 +250,10 @@ export const Home = () => {
             go({ type: "project", id });
           })
         }
-        onRename={({ id }, name) => run(() => renameProject(id, name))}
+        onRename={({ id }, name) => run(() => changeProject(id, { name }))}
+        onShare={({ id }, isShared) =>
+          run(() => changeProject(id, { isShared }))
+        }
         onDelete={({ id }) =>
           run(async () => {
             await deleteProject(id);
@@ -260,7 +269,9 @@ export const Home = () => {
             actions.trash(drawing);
           }
         }}
-      />
+      >
+        <AccountMenu user={user} isDark={isDark} attempt={attempt} />
+      </ProjectNav>
       <main className="home__main">
         <header className="home__header">
           <h1>{title}</h1>

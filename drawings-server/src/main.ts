@@ -3,8 +3,7 @@ import http from "http";
 import path from "path";
 import { fileURLToPath } from "url";
 
-import { handleApiRequest } from "./api";
-import { openStore } from "./open";
+import { openApi } from "./open";
 
 const ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -62,18 +61,23 @@ const serveApp = (req: http.IncomingMessage, res: http.ServerResponse) => {
     "Cache-Control": pathname.startsWith("/assets/")
       ? "public, max-age=31536000, immutable"
       : "no-cache",
+    "Content-Security-Policy": "frame-ancestors 'self'",
+    "Referrer-Policy": "same-origin",
     "X-Content-Type-Options": "nosniff",
   });
   fs.createReadStream(file).pipe(res);
 };
 
-const store = await openStore(path.join(ROOT, ".drawings"));
 const host = process.env.HOST || "127.0.0.1";
 const port = Number(process.env.PORT || 3033);
 
+const handleApiRequest = await openApi(path.join(ROOT, ".drawings"), {
+  isPublic: host !== "127.0.0.1",
+});
+
 http
   .createServer(async (req, res) => {
-    if (!(await handleApiRequest(req, res, store))) {
+    if (!(await handleApiRequest(req, res))) {
       serveApp(req, res);
     }
   })

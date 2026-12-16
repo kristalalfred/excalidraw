@@ -1,18 +1,19 @@
+import { SESSION_SECONDS } from "./accounts";
+import {
+  DONE,
+  found,
+  HttpError,
+  parseJson,
+  readText,
+  requireName,
+} from "./http";
+import { DrawingStore } from "./store";
+
 import type { IncomingMessage, ServerResponse } from "http";
-
-import type { DrawingStore } from "./store";
-
-const MAX_BODY_BYTES = 64 * 1024 * 1024;
-
-class HttpError extends Error {
-  constructor(public status: number, message: string) {
-    super(message);
-  }
-}
-
-type Reply =
-  | { status?: number; json: unknown }
-  | { status?: number; type: string; body: string | Buffer; cache?: string };
+import type { Accounts } from "./accounts";
+import type { Db } from "./db";
+import type { Reply } from "./http";
+import type { Session, User } from "./types";
 
 type Request = {
   params: string[];
@@ -20,52 +21,17 @@ type Request = {
   json: () => Promise<any>;
 };
 
-type Route = [
+type Route<Context> = [
   method: string,
   path: RegExp,
-  handle: (request: Request, store: DrawingStore) => Promise<Reply>,
+  handle: (request: Request, context: Context) => Promise<Reply>,
 ];
 
-const DONE: Reply = { json: { ok: true } };
+type Visitor = { accounts: Accounts; sessionToken: string; user: User | null };
 
-const found = <T>(value: T | null): T => {
-  if (value === null) {
-    throw new HttpError(404, "Not found");
-  }
-  return value;
-};
+type Member = { accounts: Accounts; user: User };
 
-const readText = async (req: IncomingMessage) => {
-  if (!req.headers["content-type"]?.startsWith("application/json")) {
-    throw new HttpError(415, "Expected application/json");
-  }
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of req) {
-    size += chunk.length;
-    if (size > MAX_BODY_BYTES) {
-      throw new HttpError(413, "Too large");
-    }
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks).toString("utf8");
-};
-
-const parseJson = (text: string) => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new HttpError(400, "Invalid JSON");
-  }
-};
-
-const requireName = (value: unknown) => {
-  const name = typeof value === "string" ? value.trim() : "";
-  if (!name) {
-    throw new HttpError(400, "A name is required");
-  }
-  return name.slice(0, 200);
-};
+const SIGNED_OUT = "";
 
 const requireScene = (scene: any) => {
   if (!Array.isArray(scene?.elements) || typeof scene.appState !== "object") {
@@ -82,7 +48,105 @@ const decodeImage = (dataURL: string) => {
   return { type: match[1], body: Buffer.from(match[2], "base64") };
 };
 
-const ROUTES: Route[] = [
+const VISITOR_ROUTES: Route<Visitor>[] = [
+  [
+    "GET",
+    /^\/api\/session$/,
+    async (_, { accounts, user }) => {
+      const session: Session = {
+        user,
+        isOpenForSetup: await accounts.isOpenForSetup(),
+      };
+      return { json: session };
+    },
+  ],
+  [
+    "POST",
+    /^\/api\/session$/,
+    async ({ json }, { accounts }) => {
+      const { name, password } = await json();
+      return {
+        ...DONE,
+        cookie: await accounts.signIn(requireName(name), password),
+      };
+    },
+  ],
+  [
+    "DELETE",
+    /^\/api\/session$/,
+    async (_, { accounts, sessionToken }) => {
+      await accounts.signOut(sessionToken);
+      return { ...DONE, cookie: SIGNED_OUT };
+    },
+  ],
+  [
+    "POST",
+    /^\/api\/accounts$/,
+    async ({ json }, { accounts }) => {
+      const { name, password, invite } = await json();
+      return {
+        ...DONE,
+        status: 201,
+        cookie: await accounts.createAccount(
+          requireName(name),
+          password,
+          invite,
+        ),
+      };
+    },
+  ],
+  [
+    "PUT",
+    /^\/api\/password$/,
+    async ({ json }, { accounts }) => {
+      const { password, invite } = await json();
+      return {
+        ...DONE,
+        cookie: await accounts.resetPassword(invite, password),
+      };
+    },
+  ],
+  [
+    "POST",
+    /^\/api\/invites\/lookup$/,
+    async ({ json }, { accounts }) => ({
+      json: { name: await accounts.getInvitedName((await json()).invite) },
+    }),
+  ],
+];
+
+const MEMBER_ROUTES: Route<Member>[] = [
+  [
+    "POST",
+    /^\/api\/invites$/,
+    async ({ json }, { accounts, user }) => ({
+      status: 201,
+      json: {
+        invite: await accounts.createInvite(
+          user,
+          (await json()).userId ?? null,
+        ),
+      },
+    }),
+  ],
+  [
+    "GET",
+    /^\/api\/people$/,
+    async (_, { accounts, user }) => ({
+      json: await accounts.listPeople(user),
+    }),
+  ],
+  [
+    "PATCH",
+    /^\/api\/people\/([\w-]+)$/,
+    async ({ params: [id], json }, { accounts, user }) => {
+      await accounts.setRemoved(user, id, !!(await json()).removed);
+      return DONE;
+    },
+  ],
+];
+
+const DRAWING_ROUTES: Route<DrawingStore>[] = [
   [
     "GET",
     /^\/api\/drawings$/,
@@ -95,12 +159,14 @@ const ROUTES: Route[] = [
       const body = await json();
       return {
         status: 201,
-        json: await store.create({
-          name: requireName(body.name),
-          projectId: body.projectId,
-          scene: body.scene && requireScene(body.scene),
-          fileIds: body.fileIds,
-        }),
+        json: found(
+          await store.create({
+            name: requireName(body.name),
+            projectId: body.projectId,
+            scene: body.scene && requireScene(body.scene),
+            fileIds: body.fileIds,
+          }),
+        ),
       };
     },
   ],
@@ -196,17 +262,23 @@ const ROUTES: Route[] = [
   [
     "PATCH",
     /^\/api\/projects\/([\w-]+)$/,
-    async ({ params: [id], json }, store) => ({
-      json: found(
-        await store.renameProject(id, requireName((await json()).name)),
-      ),
-    }),
+    async ({ params: [id], json }, store) => {
+      const { name, isShared } = await json();
+      return {
+        json: found(
+          await store.changeProject(id, {
+            name: name === undefined ? undefined : requireName(name),
+            isShared,
+          }),
+        ),
+      };
+    },
   ],
   [
     "DELETE",
     /^\/api\/projects\/([\w-]+)$/,
     async ({ params: [id] }, store) => {
-      await store.deleteProject(id);
+      found((await store.deleteProject(id)) || null);
       return DONE;
     },
   ],
@@ -230,13 +302,15 @@ const ROUTES: Route[] = [
   ],
 ];
 
-const dispatch = async (
+/** @returns null if none of the routes match */
+const dispatch = <Context>(
   req: IncomingMessage,
-  url: URL,
-  store: DrawingStore,
-): Promise<Reply> => {
-  for (const [method, path, handle] of ROUTES) {
-    const match = req.method === method && url.pathname.match(path);
+  pathname: string,
+  routes: Route<Context>[],
+  context: Context,
+): Promise<Reply> | null => {
+  for (const [method, path, handle] of routes) {
+    const match = req.method === method && pathname.match(path);
     if (match) {
       const text = () => readText(req);
       return handle(
@@ -245,46 +319,99 @@ const dispatch = async (
           text,
           json: async () => parseJson(await text()),
         },
-        store,
+        context,
       );
     }
   }
-  throw new HttpError(404, "Not found");
+  return null;
 };
 
-/** @returns whether the request was for the API, and so has been answered */
-export const handleApiRequest = async (
-  req: IncomingMessage,
-  res: ServerResponse,
-  store: DrawingStore,
-): Promise<boolean> => {
-  const url = new URL(req.url ?? "/", "http://localhost");
-  if (!url.pathname.startsWith("/api/")) {
-    return false;
+const requireSameOrigin = (req: IncomingMessage) => {
+  const site = req.headers["sec-fetch-site"];
+  if (req.method !== "GET" && site && site !== "same-origin") {
+    throw new HttpError(403, "Cross-site request");
   }
-  let reply: Reply;
-  try {
-    reply = await dispatch(req, url, store);
-  } catch (error) {
-    if (!(error instanceof HttpError)) {
-      console.error(error);
+};
+
+/** @returns a handler that tells whether a request was for the API, and so has
+ * been answered */
+export const createApi = (
+  db: Db,
+  accounts: Accounts,
+  { isSecure = false } = {},
+) => {
+  const cookieName = isSecure ? "__Host-session" : "session";
+
+  const readCookie = (req: IncomingMessage) =>
+    req.headers.cookie
+      ?.split("; ")
+      .find((cookie) => cookie.startsWith(`${cookieName}=`))
+      ?.slice(cookieName.length + 1) ?? "";
+
+  const toCookie = (token: string) =>
+    [
+      `${cookieName}=${token}`,
+      "Path=/",
+      "HttpOnly",
+      "SameSite=Lax",
+      `Max-Age=${token ? SESSION_SECONDS : 0}`,
+      ...(isSecure ? ["Secure"] : []),
+    ].join("; ");
+
+  const answer = async (req: IncomingMessage, pathname: string) => {
+    requireSameOrigin(req);
+    const sessionToken = readCookie(req);
+    const user = sessionToken ? await accounts.getUser(sessionToken) : null;
+    const reply = dispatch(req, pathname, VISITOR_ROUTES, {
+      accounts,
+      sessionToken,
+      user,
+    });
+    if (reply) {
+      return reply;
     }
-    reply = {
-      status: error instanceof HttpError ? error.status : 500,
-      json: {
-        error: error instanceof HttpError ? error.message : "Server error",
-      },
-    };
-  }
-  res.statusCode = reply.status ?? 200;
-  if ("json" in reply) {
-    res.setHeader("Content-Type", "application/json");
-    res.setHeader("Cache-Control", "no-store");
-    res.end(JSON.stringify(reply.json));
-  } else {
-    res.setHeader("Content-Type", reply.type);
-    res.setHeader("Cache-Control", reply.cache ?? "no-store");
-    res.end(reply.body);
-  }
-  return true;
+    if (!user) {
+      throw new HttpError(401, "Sign in first");
+    }
+    return found(
+      dispatch(req, pathname, MEMBER_ROUTES, { accounts, user }) ??
+        dispatch(req, pathname, DRAWING_ROUTES, new DrawingStore(db, user.id)),
+    );
+  };
+
+  return async (req: IncomingMessage, res: ServerResponse) => {
+    const { pathname } = new URL(req.url ?? "/", "http://localhost");
+    if (!pathname.startsWith("/api/")) {
+      return false;
+    }
+    let reply: Reply;
+    try {
+      reply = await answer(req, pathname);
+    } catch (error) {
+      if (!(error instanceof HttpError)) {
+        console.error(error);
+      }
+      reply = {
+        status: error instanceof HttpError ? error.status : 500,
+        json: {
+          error: error instanceof HttpError ? error.message : "Server error",
+        },
+      };
+    }
+    res.statusCode = reply.status ?? 200;
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    if (reply.cookie !== undefined) {
+      res.setHeader("Set-Cookie", toCookie(reply.cookie));
+    }
+    if ("json" in reply) {
+      res.setHeader("Content-Type", "application/json");
+      res.setHeader("Cache-Control", "no-store");
+      res.end(JSON.stringify(reply.json));
+    } else {
+      res.setHeader("Content-Type", reply.type);
+      res.setHeader("Cache-Control", reply.cache ?? "no-store");
+      res.end(reply.body);
+    }
+    return true;
+  };
 };

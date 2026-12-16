@@ -3,6 +3,7 @@ import {
   gridIcon,
   PlusIcon,
   TrashIcon,
+  usersIcon,
 } from "@excalidraw/excalidraw/components/icons";
 import clsx from "clsx";
 import { DropdownMenu } from "radix-ui";
@@ -88,9 +89,11 @@ export const ProjectNav = ({
   onGo,
   onCreate,
   onRename,
+  onShare,
   onDelete,
   onMove,
   onTrash,
+  children,
 }: {
   place: Place;
   projects: Project[];
@@ -98,9 +101,11 @@ export const ProjectNav = ({
   onGo: (place: Place) => void;
   onCreate: (name: string) => void;
   onRename: (project: Project, name: string) => void;
+  onShare: (project: Project, isShared: boolean) => void;
   onDelete: (project: Project) => void;
   onMove: (drawingId: string, projectId: string) => void;
   onTrash: (drawingId: string) => void;
+  children?: React.ReactNode;
 }) => {
   const [editing, setEditing] = useState<string | null>(null);
   const count = (place: Place) =>
@@ -148,37 +153,47 @@ export const ProjectNav = ({
             <NavItem
               key={project.id}
               label={project.name}
+              icon={project.isShared ? usersIcon : undefined}
               count={count({ type: "project", id: project.id })}
               isActive={place.type === "project" && place.id === project.id}
               onSelect={() => onGo({ type: "project", id: project.id })}
               onDropDrawing={(id) => onMove(id, project.id)}
             >
-              <DropdownMenu.Root modal={false}>
-                <DropdownMenu.Trigger
-                  className="project-nav__menu-button"
-                  aria-label={`Options for ${project.name}`}
-                >
-                  {DotsHorizontalIcon}
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Content
-                  className="home-menu"
-                  align="start"
-                  sideOffset={4}
-                  onCloseAutoFocus={(event) => event.preventDefault()}
-                >
-                  <DropdownMenu.Item
-                    onSelect={() => setTimeout(() => setEditing(project.id))}
+              {project.isMine && (
+                <DropdownMenu.Root modal={false}>
+                  <DropdownMenu.Trigger
+                    className="project-nav__menu-button"
+                    aria-label={`Options for ${project.name}`}
                   >
-                    Rename
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Item
-                    className="home-menu__danger"
-                    onSelect={() => onDelete(project)}
+                    {DotsHorizontalIcon}
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Content
+                    className="home-menu"
+                    align="start"
+                    sideOffset={4}
+                    onCloseAutoFocus={(event) => event.preventDefault()}
                   >
-                    Delete project, keep drawings
-                  </DropdownMenu.Item>
-                </DropdownMenu.Content>
-              </DropdownMenu.Root>
+                    <DropdownMenu.Item
+                      onSelect={() => setTimeout(() => setEditing(project.id))}
+                    >
+                      Rename
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item
+                      onSelect={() => onShare(project, !project.isShared)}
+                    >
+                      {project.isShared
+                        ? "Stop sharing"
+                        : "Share with everyone"}
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item
+                      className="home-menu__danger"
+                      onSelect={() => onDelete(project)}
+                    >
+                      Delete project, keep drawings
+                    </DropdownMenu.Item>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Root>
+              )}
             </NavItem>
           ),
         )}
@@ -208,6 +223,7 @@ export const ProjectNav = ({
           onDropDrawing={onTrash}
         />
       </ul>
+      {children}
     </nav>
   );
 };

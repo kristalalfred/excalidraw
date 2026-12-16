@@ -9,8 +9,7 @@ import { createHtmlPlugin } from "vite-plugin-html";
 import Sitemap from "vite-plugin-sitemap";
 import { woff2BrowserPlugin } from "../scripts/woff2/woff2-vite-plugins";
 
-import { handleApiRequest } from "../drawings-server/src/api";
-import { openStore } from "../drawings-server/src/open";
+import { openApi } from "../drawings-server/src/open";
 
 import { MERMAID_CHUNKS_LIST_NAME } from "./data/cacheMermaidChunks";
 
@@ -144,11 +143,12 @@ const drawingsServerPlugin = (): Plugin => ({
   // Claude: vite-plugin-html also runs in this phase and answers every navigation
   enforce: "pre",
   async configureServer(server) {
-    const store = await openStore(
+    const handleApiRequest = await openApi(
       path.resolve(server.config.root, "../.drawings"),
+      { isPublic: !!server.config.server.host },
     );
     server.middlewares.use(async (req, res, next) => {
-      if (!(await handleApiRequest(req, res, store))) {
+      if (!(await handleApiRequest(req, res))) {
         next();
       }
     });

@@ -56,6 +56,16 @@ export const DrawingHeader = ({ actions }: { actions: DrawingActions }) => {
           Not saved yet
         </span>
       )}
+      {saveStatus === "signed-out" && (
+        <button
+          type="button"
+          className="drawing-header__status"
+          onClick={() => window.location.reload()}
+        >
+          {alertTriangleIcon}
+          Sign in to save
+        </button>
+      )}
     </div>
   );
 };

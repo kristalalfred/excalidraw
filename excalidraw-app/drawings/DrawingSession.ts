@@ -42,7 +42,9 @@ type Change = {
   onFilesSaved: () => void;
 };
 
-export const saveStatusAtom = atom<"saved" | "saving" | "failed">("saved");
+export const saveStatusAtom = atom<
+  "saved" | "saving" | "failed" | "signed-out"
+>("saved");
 
 const merge = (
   local: readonly OrderedExcalidrawElement[],
@@ -205,7 +207,12 @@ export class DrawingSession {
         await this.uploadChange(this.change);
       } catch (error) {
         console.error(error);
-        appJotaiStore.set(saveStatusAtom, "failed");
+        appJotaiStore.set(
+          saveStatusAtom,
+          error instanceof ApiError && error.status === 401
+            ? "signed-out"
+            : "failed",
+        );
         this.retryTimer = window.setTimeout(this.startUpload, RETRY_DELAY);
         return;
       }

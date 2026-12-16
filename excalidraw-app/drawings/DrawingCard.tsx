@@ -69,12 +69,14 @@ const CardMenu = ({
           <DropdownMenu.Item onSelect={() => actions.restore(drawing)}>
             Restore
           </DropdownMenu.Item>
-          <DropdownMenu.Item
-            className="home-menu__danger"
-            onSelect={() => actions.deleteForever(drawing)}
-          >
-            Delete forever
-          </DropdownMenu.Item>
+          {drawing.canDelete && (
+            <DropdownMenu.Item
+              className="home-menu__danger"
+              onSelect={() => actions.deleteForever(drawing)}
+            >
+              Delete forever
+            </DropdownMenu.Item>
+          )}
         </>
       ) : (
         <>

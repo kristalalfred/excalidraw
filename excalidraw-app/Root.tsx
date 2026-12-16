@@ -1,8 +1,11 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 
+import { getSession } from "./drawings/api";
 import { getOpenDrawingId, HOME_URL } from "./drawings/location";
 import { isLink, openLink } from "./drawings/openLink";
+import { getInvite, SignIn } from "./drawings/SignIn";
 
+import type { User } from "../drawings-server/src/types";
 import type { DrawingSession } from "./drawings/DrawingSession";
 
 const ExcalidrawApp = lazy(() => import("./App"));
@@ -69,7 +72,7 @@ const OpenLink = ({ hash }: { hash: string }) => {
   return error ? <LoadError message={error} /> : null;
 };
 
-const Page = () => {
+const Page = ({ user }: { user: User }) => {
   const { hash } = window.location;
   const drawingId = getOpenDrawingId();
 
@@ -79,11 +82,26 @@ const Page = () => {
   if (isLink(hash)) {
     return <OpenLink hash={hash} />;
   }
-  return <Home />;
+  return <Home user={user} />;
+};
+
+const Gate = () => {
+  const { value: session, error } = useLoaded(getSession);
+  if (error) {
+    return <LoadError message={error} />;
+  }
+  if (!session) {
+    return null;
+  }
+  const invite = getInvite();
+  if (invite || !session.user) {
+    return <SignIn invite={invite} isOpenForSetup={session.isOpenForSetup} />;
+  }
+  return <Page user={session.user} />;
 };
 
 export const Root = () => (
   <Suspense>
-    <Page />
+    <Gate />
   </Suspense>
 );

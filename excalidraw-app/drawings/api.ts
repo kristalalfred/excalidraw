@@ -4,8 +4,11 @@ import type {
   DrawingInfo,
   DrawingList,
   NewDrawing,
+  Person,
   Project,
+  ProjectChanges,
   SceneUpdate,
+  Session,
 } from "../../drawings-server/src/types";
 
 export class ApiError extends Error {
@@ -68,8 +71,8 @@ export const getThumbnailUrl = (drawing: DrawingInfo) =>
 export const createProject = (name: string) =>
   request<Project>("POST", "/projects", { name });
 
-export const renameProject = (id: string, name: string) =>
-  request<Project>("PATCH", `/projects/${encodeURIComponent(id)}`, { name });
+export const changeProject = (id: string, changes: ProjectChanges) =>
+  request<Project>("PATCH", `/projects/${encodeURIComponent(id)}`, changes);
 
 export const deleteProject = (id: string) =>
   request("DELETE", `/projects/${encodeURIComponent(id)}`);
@@ -79,3 +82,40 @@ export const getFile = <T>(id: string) =>
 
 export const saveFile = (id: string, file: unknown) =>
   request("PUT", `/files/${encodeURIComponent(id)}`, file);
+
+export const getSession = () => request<Session>("GET", "/session");
+
+export const signIn = (name: string, password: string) =>
+  request("POST", "/session", { name, password });
+
+export const signOut = () => request("DELETE", "/session");
+
+export const createAccount = (
+  name: string,
+  password: string,
+  invite: string | null,
+) => request("POST", "/accounts", { name, password, invite });
+
+export const resetPassword = (password: string, invite: string) =>
+  request("PUT", "/password", { password, invite });
+
+/** @returns whose password the invite resets, or null for a new account */
+export const getInvitedName = async (invite: string) =>
+  (
+    await request<{ name: string | null }>("POST", "/invites/lookup", {
+      invite,
+    })
+  ).name;
+
+/** @param userId whose password to reset, instead of adding someone */
+export const createInviteLink = async (userId?: string) => {
+  const { invite } = await request<{ invite: string }>("POST", "/invites", {
+    userId,
+  });
+  return `${window.location.origin}/#invite=${invite}`;
+};
+
+export const listPeople = () => request<Person[]>("GET", "/people");
+
+export const setPersonRemoved = (id: string, removed: boolean) =>
+  request("PATCH", `/people/${encodeURIComponent(id)}`, { removed });

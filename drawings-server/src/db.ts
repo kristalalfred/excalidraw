@@ -8,6 +8,25 @@ export type Db = {
 };
 
 const SCHEMA = [
+  `create table if not exists users (
+    id text primary key,
+    name text not null,
+    password text not null,
+    is_owner boolean not null default false,
+    created_at timestamptz not null default now(),
+    removed_at timestamptz
+  )`,
+  "create unique index if not exists users_name on users (lower(name))",
+  `create table if not exists sessions (
+    token_hash text primary key,
+    user_id text not null references users (id) on delete cascade,
+    expires_at timestamptz not null
+  )`,
+  `create table if not exists invites (
+    token_hash text primary key,
+    user_id text references users (id) on delete cascade,
+    expires_at timestamptz not null
+  )`,
   `create table if not exists projects (
     id text primary key,
     name text not null,
@@ -31,6 +50,9 @@ const SCHEMA = [
     data text not null,
     stored_at timestamptz not null default now()
   )`,
+  "alter table projects add column if not exists owner_id text references users (id)",
+  "alter table projects add column if not exists is_shared boolean not null default false",
+  "alter table drawings add column if not exists owner_id text references users (id)",
 ];
 
 const connect = async (databaseUrl: string): Promise<Db> => {
