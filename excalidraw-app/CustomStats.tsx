@@ -12,21 +12,22 @@ import { useEffect, useState } from "react";
 import type { NonDeletedExcalidrawElement } from "@excalidraw/element/types";
 import type { UIAppState } from "@excalidraw/excalidraw/types";
 
-import {
-  getElementsStorageSize,
-  getTotalStorageSize,
-} from "./data/localStorage";
+import { getBrowserStateSize } from "./data/localStorage";
 
 type StorageSizes = { scene: number; total: number };
 
 const STORAGE_SIZE_TIMEOUT = 500;
 
-const getStorageSizes = debounce((cb: (sizes: StorageSizes) => void) => {
-  cb({
-    scene: getElementsStorageSize(),
-    total: getTotalStorageSize(),
-  });
-}, STORAGE_SIZE_TIMEOUT);
+const getStorageSizes = debounce(
+  (
+    elements: readonly NonDeletedExcalidrawElement[],
+    cb: (sizes: StorageSizes) => void,
+  ) => {
+    const scene = JSON.stringify(elements).length;
+    cb({ scene, total: scene + getBrowserStateSize() });
+  },
+  STORAGE_SIZE_TIMEOUT,
+);
 
 type Props = {
   setToast: (message: string) => void;
@@ -40,7 +41,7 @@ const CustomStats = (props: Props) => {
   });
 
   useEffect(() => {
-    getStorageSizes((sizes) => {
+    getStorageSizes(props.elements, (sizes) => {
       setStorageSizes(sizes);
     });
   }, [props.elements, props.appState]);

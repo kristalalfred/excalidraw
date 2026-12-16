@@ -2,11 +2,15 @@ import {
   loginIcon,
   ExcalLogo,
   eyeIcon,
+  gridIcon,
+  LoadIcon,
+  PlusIcon,
 } from "@excalidraw/excalidraw/components/icons";
 import { useI18n } from "@excalidraw/excalidraw/i18n";
 import { MainMenu } from "@excalidraw/excalidraw/index";
 import React from "react";
 
+import { getShortcutKey } from "@excalidraw/excalidraw/shortcut";
 import { isDevEnv } from "@excalidraw/common";
 
 import type { Theme } from "@excalidraw/element/types";
@@ -16,7 +20,10 @@ import { isExcalidrawPlusSignedUser } from "../app_constants";
 
 import { saveDebugState } from "./DebugCanvas";
 
+import type { DrawingActions } from "../drawings/useDrawingActions";
+
 export const AppMainMenu: React.FC<{
+  drawingActions: DrawingActions;
   onCollabDialogOpen: () => any;
   isCollaborating: boolean;
   isCollabEnabled: boolean;
@@ -26,8 +33,20 @@ export const AppMainMenu: React.FC<{
   const { t } = useI18n();
   return (
     <MainMenu>
-      <MainMenu.DefaultItems.LoadScene />
-      <MainMenu.DefaultItems.SaveToActiveFile />
+      <MainMenu.Item icon={gridIcon} onSelect={props.drawingActions.showAll}>
+        All drawings
+      </MainMenu.Item>
+      <MainMenu.Item icon={PlusIcon} onSelect={props.drawingActions.createNew}>
+        New drawing
+      </MainMenu.Item>
+      <MainMenu.Item
+        icon={LoadIcon}
+        shortcut={getShortcutKey("CtrlOrCmd+O")}
+        onSelect={props.drawingActions.importFiles}
+      >
+        Import
+      </MainMenu.Item>
+      <MainMenu.Separator />
       <MainMenu.DefaultItems.Export />
       <MainMenu.DefaultItems.SaveAsImage />
       {props.isCollabEnabled && (

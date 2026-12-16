@@ -26,6 +26,8 @@ import ExcalidrawApp from "../App";
 import { WS_EVENTS, WS_SUBTYPES } from "../app_constants";
 import { JOIN_ANSWER_STEP } from "../collab/joinAnswers";
 
+import { createTestDrawing } from "./helpers/drawing";
+
 const { h } = window;
 
 const mocks = vi.hoisted(() => {
@@ -111,7 +113,7 @@ const joinRoom = async ({
   /** the room as the server lists it */
   members?: SocketId[];
 } = {}) => {
-  await render(<ExcalidrawApp />);
+  await render(<ExcalidrawApp drawing={createTestDrawing()} />);
 
   act(() => {
     window.collab.startCollaboration(ROOM);

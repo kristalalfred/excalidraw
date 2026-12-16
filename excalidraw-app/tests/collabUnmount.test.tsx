@@ -6,6 +6,8 @@ import { vi } from "vitest";
 import ExcalidrawApp from "../App";
 import { INITIAL_SCENE_UPDATE_TIMEOUT } from "../app_constants";
 
+import { createTestDrawing } from "./helpers/drawing";
+
 const mocks = vi.hoisted(() => {
   const handlers = new Map<string, Set<(...args: any[]) => void>>();
   const socket = {
@@ -56,7 +58,7 @@ vi.mock("socket.io-client", () => ({ default: mocks.connect }));
 const ROOM = { roomId: "room", roomKey: "sTdLvMC_M3V8_vGa3UVRDg" };
 
 const joinRoom = async () => {
-  const app = await render(<ExcalidrawApp />);
+  const app = await render(<ExcalidrawApp drawing={createTestDrawing()} />);
 
   act(() => {
     window.collab.startCollaboration(ROOM);
@@ -130,7 +132,9 @@ describe("collaboration when unmounted", () => {
   });
 
   it("doesn't set up a room it was still joining", async () => {
-    const { unmount } = await render(<ExcalidrawApp />);
+    const { unmount } = await render(
+      <ExcalidrawApp drawing={createTestDrawing()} />,
+    );
     const { collab } = window;
 
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -154,7 +158,9 @@ describe("collaboration when unmounted", () => {
   });
 
   it("doesn't connect anymore", async () => {
-    const { unmount } = await render(<ExcalidrawApp />);
+    const { unmount } = await render(
+      <ExcalidrawApp drawing={createTestDrawing()} />,
+    );
     const { collab } = window;
 
     // unmounted while the socket client is loading

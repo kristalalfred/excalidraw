@@ -16,6 +16,8 @@ import {
 
 import ExcalidrawApp from "../App";
 
+import { createTestDrawing } from "./helpers/drawing";
+
 const { h } = window;
 
 Object.defineProperty(window, "crypto", {
@@ -81,7 +83,7 @@ describe("collaboration", () => {
     const durableIncrements: DurableIncrement[] = [];
     const ephemeralIncrements: EphemeralIncrement[] = [];
 
-    await render(<ExcalidrawApp />);
+    await render(<ExcalidrawApp drawing={createTestDrawing()} />);
 
     h.store.onStoreIncrementEmitter.on((increment) => {
       if (StoreIncrement.isDurable(increment)) {
@@ -151,7 +153,7 @@ describe("collaboration", () => {
   });
 
   it("should allow to undo / redo even on force-deleted elements", async () => {
-    await render(<ExcalidrawApp />);
+    await render(<ExcalidrawApp drawing={createTestDrawing()} />);
     const rect1Props = {
       type: "rectangle",
       id: "A",

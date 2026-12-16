@@ -9,6 +9,8 @@ import type { SocketId } from "@excalidraw/excalidraw/types";
 import ExcalidrawApp from "../App";
 import { WS_EVENTS, WS_SUBTYPES } from "../app_constants";
 
+import { createTestDrawing } from "./helpers/drawing";
+
 const { h } = window;
 
 const mocks = vi.hoisted(() => {
@@ -143,7 +145,7 @@ describe("collaboration after leaving a room", () => {
   });
 
   it("ignores a scene update it was still decrypting", async () => {
-    await render(<ExcalidrawApp />);
+    await render(<ExcalidrawApp drawing={createTestDrawing()} />);
     const socket = await join(ROOM);
 
     const [late] = syncInvalidIndices([
@@ -170,7 +172,7 @@ describe("collaboration after leaving a room", () => {
   });
 
   it("ignores a pointer update it was still decrypting", async () => {
-    await render(<ExcalidrawApp />);
+    await render(<ExcalidrawApp drawing={createTestDrawing()} />);
     const socket = await join(ROOM);
     const updatePointer = vi.spyOn(
       window.collab.excalidrawAPI,
@@ -207,7 +209,7 @@ describe("collaboration after leaving a room", () => {
   });
 
   it("sends nothing of it to the next room", async () => {
-    await render(<ExcalidrawApp />);
+    await render(<ExcalidrawApp drawing={createTestDrawing()} />);
     const socket = await join(ROOM);
     const { portal } = window.collab;
 
@@ -239,7 +241,7 @@ describe("collaboration after leaving a room", () => {
   });
 
   it("still sends pointer updates to the room it is in", async () => {
-    await render(<ExcalidrawApp />);
+    await render(<ExcalidrawApp drawing={createTestDrawing()} />);
     const socket = await join(ROOM);
     const { portal } = window.collab;
 

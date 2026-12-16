@@ -12,6 +12,8 @@ import type { SocketId } from "@excalidraw/excalidraw/types";
 import ExcalidrawApp from "../App";
 import { WS_EVENTS, WS_SUBTYPES } from "../app_constants";
 
+import { createTestDrawing } from "./helpers/drawing";
+
 const { h } = window;
 
 const mocks = vi.hoisted(() => {
@@ -67,7 +69,7 @@ const ROOM = { roomId: "room", roomKey: "sTdLvMC_M3V8_vGa3UVRDg" };
 const OTHER = "other" as SocketId;
 
 const joinRoom = async () => {
-  await render(<ExcalidrawApp />);
+  await render(<ExcalidrawApp drawing={createTestDrawing()} />);
 
   act(() => {
     window.collab.startCollaboration(ROOM);

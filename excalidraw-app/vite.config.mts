@@ -9,6 +9,9 @@ import { createHtmlPlugin } from "vite-plugin-html";
 import Sitemap from "vite-plugin-sitemap";
 import { woff2BrowserPlugin } from "../scripts/woff2/woff2-vite-plugins";
 
+import { handleApiRequest } from "../drawings-server/src/api";
+import { openStore } from "../drawings-server/src/open";
+
 import { APP_ROUTES } from "./app_routes";
 import { MERMAID_CHUNKS_LIST_NAME } from "./data/cacheMermaidChunks";
 
@@ -136,6 +139,23 @@ const lazyChunksPlugin = (
   },
 });
 
+const drawingsServerPlugin = (): Plugin => ({
+  name: "excalidraw-drawings-server",
+  apply: "serve",
+  // Claude: vite-plugin-html also runs in this phase and answers every navigation
+  enforce: "pre",
+  async configureServer(server) {
+    const store = await openStore(
+      path.resolve(server.config.root, "../.drawings"),
+    );
+    server.middlewares.use(async (req, res, next) => {
+      if (!(await handleApiRequest(req, res, store))) {
+        next();
+      }
+    });
+  },
+});
+
 export default defineConfig(({ mode }) => {
   // To load .env variables
   const envVars = loadEnv(mode, `../`);
@@ -215,6 +235,7 @@ export default defineConfig(({ mode }) => {
       assetsInlineLimit: 0,
     },
     plugins: [
+      drawingsServerPlugin(),
       Sitemap({
         hostname: "https://excalidraw.com",
         outDir: "build",
@@ -257,6 +278,7 @@ export default defineConfig(({ mode }) => {
           // To add a path, add it to APP_ROUTES.
           navigateFallbackAllowlist: [
             /^\/(\?|$)/,
+            /^\/d\/[\w-]+(\?|$)/,
             ...Object.values(APP_ROUTES).map(
               (route) => new RegExp(`^${route}(\\?|$)`),
             ),

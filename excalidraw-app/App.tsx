@@ -14,12 +14,8 @@ import { getDefaultAppState } from "@excalidraw/excalidraw/appState";
 import { CommandPalette } from "@excalidraw/excalidraw/components/CommandPalette/CommandPalette";
 import { DEFAULT_CATEGORIES } from "@excalidraw/excalidraw/components/CommandPalette/categories";
 import { ErrorDialog } from "@excalidraw/excalidraw/components/ErrorDialog";
-import { OverwriteConfirmDialog } from "@excalidraw/excalidraw/components/OverwriteConfirm/OverwriteConfirm";
-import { openConfirmModal } from "@excalidraw/excalidraw/components/OverwriteConfirm/OverwriteConfirmState";
 import { ShareableLinkDialog } from "@excalidraw/excalidraw/components/ShareableLinkDialog";
-import Trans from "@excalidraw/excalidraw/components/Trans";
 import {
-  APP_NAME,
   EVENT,
   VERSION_TIMEOUT,
   debounce,
@@ -45,6 +41,9 @@ import {
   exportToPlus,
   share,
   youtubeIcon,
+  gridIcon,
+  LoadIcon,
+  PlusIcon,
 } from "@excalidraw/excalidraw/components/icons";
 import { isElementLink } from "@excalidraw/element";
 import {
@@ -72,6 +71,7 @@ import type {
   ExcalidrawImperativeAPI,
   BinaryFiles,
   ExcalidrawInitialDataState,
+  ExcalidrawInitialState,
   UIAppState,
   ExcalidrawProps,
 } from "@excalidraw/excalidraw/types";
@@ -92,7 +92,6 @@ import {
   STORAGE_KEYS,
   SYNC_BROWSER_TABS_TIMEOUT,
 } from "./app_constants";
-import { APP_ROUTES } from "./app_routes";
 import Collab, {
   collabAPIAtom,
   isCollaboratingAtom,
@@ -118,7 +117,7 @@ import {
 import { updateStaleImageStatuses } from "./data/FileManager";
 import { FileStatusStore } from "./data/fileStatusStore";
 import {
-  importFromLocalStorage,
+  importAppStateFromLocalStorage,
   importUsernameFromLocalStorage,
 } from "./data/localStorage";
 
@@ -127,7 +126,6 @@ import {
   LibraryIndexedDBAdapter,
   LibraryLocalStorageMigrationAdapter,
   LocalData,
-  localStorageQuotaExceededAtom,
 } from "./data/LocalData";
 import { isBrowserStorageStateNewer } from "./data/tabSync";
 import { ShareDialog, shareDialogStateAtom } from "./share/ShareDialog";
@@ -142,15 +140,23 @@ import DebugCanvas, {
 } from "./components/DebugCanvas";
 import { useSimulatedCollaborators } from "./debugCollaborators";
 import { AIComponents } from "./components/AI";
-import { ExcalidrawPlusIframeExport } from "./ExcalidrawPlusIframeExport";
 import { fontProviders } from "./data/googleFonts";
 
 import "./index.scss";
 
 import { ExcalidrawPlusPromoBanner } from "./components/ExcalidrawPlusPromoBanner";
 import { AppSidebar } from "./components/AppSidebar";
+import { DrawingHeader } from "./drawings/DrawingHeader";
+import { useDrawingActions } from "./drawings/useDrawingActions";
+import { getFileIds } from "./drawings/scene";
+import {
+  clearLocationHash,
+  isExternalSceneHash,
+  openAsNewDrawing,
+} from "./drawings/location";
 
 import type { CollabAPI } from "./collab/Collab";
+import type { DrawingSession } from "./drawings/DrawingSession";
 
 polyfill();
 
@@ -202,20 +208,26 @@ if (window.self !== window.top) {
   }
 }
 
-const shareableLinkConfirmDialog = {
-  title: t("overwriteConfirm.modal.shareableLink.title"),
-  description: (
-    <Trans
-      i18nKey="overwriteConfirm.modal.shareableLink.description"
-      bold={(text) => <strong>{text}</strong>}
-      br={() => <br />}
-    />
+const getSavedScene = (drawing: DrawingSession) => ({
+  elements: restoreElements(drawing.scene.elements, null, {
+    repairBindings: true,
+    deleteInvisibleElements: true,
+  }),
+  appState: restoreAppState(
+    {
+      ...importAppStateFromLocalStorage(),
+      ...drawing.scene.appState,
+      ...(drawing.view ?? { scrollX: 0, scrollY: 0, zoom: undefined }),
+      name: null,
+      selectedElementIds: {},
+      selectedGroupIds: {},
+    },
+    null,
   ),
-  actionLabel: t("overwriteConfirm.modal.shareableLink.button"),
-  color: "danger",
-} as const;
+});
 
 const initializeScene = async (opts: {
+  drawing: DrawingSession;
   collabAPI: CollabAPI | null;
   excalidrawAPI: ExcalidrawImperativeAPI;
 }): Promise<
@@ -231,7 +243,12 @@ const initializeScene = async (opts: {
   );
   const externalUrlMatch = window.location.hash.match(/^#url=(.*)$/);
 
-  const localDataState = importFromLocalStorage();
+  const savedScene = getSavedScene(opts.drawing);
+
+  if (savedScene.elements.length && isExternalSceneHash(window.location.hash)) {
+    openAsNewDrawing(window.location.hash);
+    return new Promise(() => {});
+  }
 
   let scene: Omit<
     RestoredDataState,
@@ -240,81 +257,48 @@ const initializeScene = async (opts: {
     "files"
   > & {
     scrollToContent?: boolean;
-  } = {
-    elements: restoreElements(localDataState?.elements, null, {
-      repairBindings: true,
-      deleteInvisibleElements: true,
-    }),
-    appState: restoreAppState(localDataState?.appState, null),
-  };
+  } = savedScene;
 
-  let roomLinkData = getCollaborationLinkData(window.location.href);
+  const roomLinkData = getCollaborationLinkData(window.location.href);
   const isExternalScene = !!(id || jsonBackendMatch || roomLinkData);
   if (isExternalScene) {
-    if (
-      // don't prompt if scene is empty
-      !scene.elements.length ||
-      // don't prompt for collab scenes because we don't override local storage
-      roomLinkData ||
-      // otherwise, prompt whether user wants to override current scene
-      (await openConfirmModal(shareableLinkConfirmDialog))
-    ) {
-      if (jsonBackendMatch) {
-        const imported = await importFromBackend(
-          jsonBackendMatch[1],
-          jsonBackendMatch[2],
-        );
+    if (jsonBackendMatch) {
+      const imported = await importFromBackend(
+        jsonBackendMatch[1],
+        jsonBackendMatch[2],
+      );
 
-        scene = {
-          elements: bumpElementVersions(
-            restoreElements(imported.elements, null, {
-              repairBindings: true,
-              deleteInvisibleElements: true,
-            }),
-            localDataState?.elements,
-          ),
-          appState: restoreAppState(
-            imported.appState,
-            // local appState when importing from backend to ensure we restore
-            // localStorage user settings which we do not persist on server.
-            localDataState?.appState,
-          ),
-        };
-      }
-      scene.scrollToContent = true;
-      if (!roomLinkData) {
-        window.history.replaceState({}, APP_NAME, window.location.origin);
-      }
-    } else {
-      // https://github.com/excalidraw/excalidraw/issues/1919
-      if (document.hidden) {
-        return new Promise((resolve, reject) => {
-          window.addEventListener(
-            "focus",
-            () => initializeScene(opts).then(resolve).catch(reject),
-            {
-              once: true,
-            },
-          );
-        });
-      }
-
-      roomLinkData = null;
-      window.history.replaceState({}, APP_NAME, window.location.origin);
+      scene = {
+        elements: bumpElementVersions(
+          restoreElements(imported.elements, null, {
+            repairBindings: true,
+            deleteInvisibleElements: true,
+          }),
+          null,
+        ),
+        appState: restoreAppState(
+          imported.appState,
+          // keep this browser's settings, which aren't persisted on server
+          savedScene.appState,
+        ),
+      };
+    }
+    scene.scrollToContent = true;
+    if (!roomLinkData) {
+      clearLocationHash();
     }
   } else if (externalUrlMatch) {
-    window.history.replaceState({}, APP_NAME, window.location.origin);
-
-    const url = externalUrlMatch[1];
     try {
-      const request = await fetch(window.decodeURIComponent(url));
-      const data = await loadFromBlob(await request.blob(), null, null);
-      if (
-        !scene.elements.length ||
-        (await openConfirmModal(shareableLinkConfirmDialog))
-      ) {
-        return { scene: data, isExternalScene };
-      }
+      const request = await fetch(
+        window.decodeURIComponent(externalUrlMatch[1]),
+      );
+      return {
+        scene: {
+          ...(await loadFromBlob(await request.blob(), null, null)),
+          scrollToContent: true,
+        },
+        isExternalScene: false,
+      };
     } catch (error: any) {
       return {
         scene: {
@@ -322,8 +306,10 @@ const initializeScene = async (opts: {
             errorMessage: t("alerts.invalidSceneUrl"),
           },
         },
-        isExternalScene,
+        isExternalScene: false,
       };
+    } finally {
+      clearLocationHash();
     }
   }
 
@@ -342,7 +328,7 @@ const initializeScene = async (opts: {
           ...restoreAppState(
             {
               ...scene?.appState,
-              theme: localDataState?.appState?.theme || scene?.appState?.theme,
+              theme: savedScene.appState.theme || scene?.appState?.theme,
             },
             excalidrawAPI.getAppState(),
           ),
@@ -373,7 +359,7 @@ const initializeScene = async (opts: {
   return { scene: null, isExternalScene: false };
 };
 
-const ExcalidrawWrapper = () => {
+const ExcalidrawWrapper = ({ drawing }: { drawing: DrawingSession }) => {
   const excalidrawAPI = useExcalidrawAPI();
 
   const [errorMessage, setErrorMessage] = useState("");
@@ -395,6 +381,18 @@ const ExcalidrawWrapper = () => {
     initialStatePromiseRef.current.promise =
       resolvablePromise<ExcalidrawInitialDataState | null>();
   }
+
+  const initialStateRef = useRef<ExcalidrawInitialState>(
+    drawing.view || !drawing.scene.elements.length
+      ? {}
+      : {
+          viewport: {
+            target: drawing.scene.elements,
+            fit: "scale-down",
+            offsets: { ui: true },
+          },
+        },
+  );
 
   const debugCanvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -501,7 +499,10 @@ const ExcalidrawWrapper = () => {
       } else {
         const fileIds =
           data.scene.elements?.reduce((acc, element) => {
-            if (isInitializedImageElement(element)) {
+            if (
+              isInitializedImageElement(element) &&
+              !data.scene?.files?.[element.fileId]
+            ) {
               return acc.concat(element.fileId);
             }
             return acc;
@@ -547,26 +548,58 @@ const ExcalidrawWrapper = () => {
                 });
               });
           }
-          // on fresh load, clear unused files from IDB (from previous
-          // session)
-          LocalData.fileStorage.clearObsoleteFiles({
-            currentFileIds: fileIds,
-          });
         }
       }
     },
     [collabAPI, excalidrawAPI],
   );
 
+  const loadMissingImages = useCallback(() => {
+    if (!excalidrawAPI) {
+      return;
+    }
+    const files = excalidrawAPI.getFiles();
+    const missing = getFileIds(excalidrawAPI.getSceneElements()).filter(
+      (id) => !files[id],
+    );
+    if (missing.length) {
+      LocalData.fileStorage
+        .getFiles(missing)
+        .then(({ loadedFiles, erroredFiles }) => {
+          if (loadedFiles.length) {
+            excalidrawAPI.addFiles(loadedFiles);
+          }
+          updateStaleImageStatuses({
+            excalidrawAPI,
+            erroredFiles,
+            elements: excalidrawAPI.getSceneElementsIncludingDeleted(),
+          });
+        });
+    }
+  }, [excalidrawAPI]);
+
+  useEffect(() => {
+    if (!excalidrawAPI) {
+      return;
+    }
+    drawing.attach(excalidrawAPI);
+    drawing.onRemoteScene = loadMissingImages;
+    return () => {
+      drawing.onRemoteScene = null;
+    };
+  }, [drawing, excalidrawAPI, loadMissingImages]);
+
   useEffect(() => {
     if (!excalidrawAPI || (!isCollabDisabled && !collabAPI)) {
       return;
     }
 
-    initializeScene({ collabAPI, excalidrawAPI }).then(async (data) => {
-      loadImages(data, /* isInitialLoad */ true);
-      initialStatePromiseRef.current.promise.resolve(data.scene);
-    });
+    initializeScene({ drawing, collabAPI, excalidrawAPI }).then(
+      async (data) => {
+        loadImages(data, /* isInitialLoad */ true);
+        initialStatePromiseRef.current.promise.resolve(data.scene);
+      },
+    );
 
     const onHashChange = async (event: HashChangeEvent) => {
       event.preventDefault();
@@ -580,7 +613,7 @@ const ExcalidrawWrapper = () => {
         }
         excalidrawAPI.updateScene({ appState: { isLoading: true } });
 
-        initializeScene({ collabAPI, excalidrawAPI }).then((data) => {
+        initializeScene({ drawing, collabAPI, excalidrawAPI }).then((data) => {
           loadImages(data);
           if (data.scene) {
             excalidrawAPI.updateScene({
@@ -603,22 +636,12 @@ const ExcalidrawWrapper = () => {
         !document.hidden &&
         ((collabAPI && !collabAPI.isCollaborating()) || isCollabDisabled)
       ) {
+        drawing.refresh().catch(console.error);
+
         // don't sync if local state is newer or identical to browser state
         if (isBrowserStorageStateNewer(STORAGE_KEYS.VERSION_DATA_STATE)) {
-          const localDataState = importFromLocalStorage();
           const username = importUsernameFromLocalStorage();
           setLangCode(getPreferredLanguage());
-          excalidrawAPI.updateScene({
-            ...localDataState,
-            // a text edit goes on through the sync: its editor takes the
-            // synced text, or closes if the text is gone
-            appState: localDataState.appState && {
-              ...localDataState.appState,
-              editingTextElement:
-                excalidrawAPI.getAppState().editingTextElement,
-            },
-            captureUpdate: CaptureUpdateAction.NEVER,
-          });
           LibraryIndexedDBAdapter.load().then((data) => {
             if (data) {
               excalidrawAPI.updateLibrary({
@@ -627,36 +650,6 @@ const ExcalidrawWrapper = () => {
             }
           });
           collabAPI?.setUsername(username || "");
-        }
-
-        if (isBrowserStorageStateNewer(STORAGE_KEYS.VERSION_FILES)) {
-          const elements = excalidrawAPI.getSceneElementsIncludingDeleted();
-          const currFiles = excalidrawAPI.getFiles();
-          const fileIds =
-            elements?.reduce((acc, element) => {
-              if (
-                isInitializedImageElement(element) &&
-                // only load and update images that aren't already loaded
-                !currFiles[element.fileId]
-              ) {
-                return acc.concat(element.fileId);
-              }
-              return acc;
-            }, [] as FileId[]) || [];
-          if (fileIds.length) {
-            LocalData.fileStorage
-              .getFiles(fileIds)
-              .then(({ loadedFiles, erroredFiles }) => {
-                if (loadedFiles.length) {
-                  excalidrawAPI.addFiles(loadedFiles);
-                }
-                updateStaleImageStatuses({
-                  excalidrawAPI,
-                  erroredFiles,
-                  elements: excalidrawAPI.getSceneElementsIncludingDeleted(),
-                });
-              });
-          }
         }
       }
     }, SYNC_BROWSER_TABS_TIMEOUT);
@@ -693,17 +686,25 @@ const ExcalidrawWrapper = () => {
         false,
       );
     };
-  }, [isCollabDisabled, collabAPI, excalidrawAPI, setLangCode, loadImages]);
+  }, [
+    drawing,
+    isCollabDisabled,
+    collabAPI,
+    excalidrawAPI,
+    setLangCode,
+    loadImages,
+  ]);
 
   useEffect(() => {
     const unloadHandler = (event: BeforeUnloadEvent) => {
       LocalData.flushSave();
 
       if (
-        excalidrawAPI &&
-        LocalData.fileStorage.shouldPreventUnload(
-          excalidrawAPI.getSceneElements(),
-        )
+        drawing.hasUnprotectedChanges ||
+        (excalidrawAPI &&
+          LocalData.fileStorage.shouldPreventUnload(
+            excalidrawAPI.getSceneElements(),
+          ))
       ) {
         if (import.meta.env.VITE_APP_DISABLE_PREVENT_UNLOAD !== "true") {
           preventUnload(event);
@@ -718,7 +719,7 @@ const ExcalidrawWrapper = () => {
     return () => {
       window.removeEventListener(EVENT.BEFORE_UNLOAD, unloadHandler);
     };
-  }, [excalidrawAPI]);
+  }, [drawing, excalidrawAPI]);
 
   const onChange = (
     elements: readonly OrderedExcalidrawElement[],
@@ -732,7 +733,7 @@ const ExcalidrawWrapper = () => {
     // this check is redundant, but since this is a hot path, it's best
     // not to evaludate the nested expression every time
     if (!LocalData.isSavePaused()) {
-      LocalData.save(elements, appState, files, () => {
+      LocalData.save(drawing, elements, appState, files, () => {
         if (excalidrawAPI) {
           let didChange = false;
 
@@ -839,7 +840,7 @@ const ExcalidrawWrapper = () => {
     }
   }, [isCollabAvailable, setShareDialogState]);
 
-  const localStorageQuotaExceeded = useAtomValue(localStorageQuotaExceededAtom);
+  const drawingActions = useDrawingActions(drawing, excalidrawAPI);
 
   const onCollabDialogOpen = useCallback(
     () => setShareDialogState({ isOpen: true, type: "collaborationOnly" }),
@@ -967,12 +968,16 @@ const ExcalidrawWrapper = () => {
         userToFollow={userToFollow}
         onChange={onChange}
         onExport={onExport}
+        name={drawingActions.name}
         initialData={initialStatePromiseRef.current.promise}
+        initialState={initialStateRef.current}
         isCollaborating={isCollaborating}
         onPointerUpdate={collabAPI?.onPointerUpdate}
         UIOptions={{
           canvasActions: {
             toggleTheme: true,
+            loadScene: false,
+            saveToActiveFile: false,
             export: {
               onExportToBackend,
               renderCustomUI: excalidrawAPI
@@ -1050,7 +1055,13 @@ const ExcalidrawWrapper = () => {
             </Region.Item>
           </Region>
         )}
+        <Region area="top-left">
+          <Region.Item order={1} priority={20}>
+            <DrawingHeader actions={drawingActions} />
+          </Region.Item>
+        </Region>
         <AppMainMenu
+          drawingActions={drawingActions}
           onCollabDialogOpen={onCollabDialogOpen}
           isCollaborating={isCollaborating}
           isCollabEnabled={isCollabAvailable}
@@ -1058,29 +1069,10 @@ const ExcalidrawWrapper = () => {
           refresh={() => forceRefresh((prev) => !prev)}
         />
         <AppWelcomeScreen
+          onImport={drawingActions.importFiles}
           onCollabDialogOpen={onCollabDialogOpen}
           isCollabEnabled={isCollabAvailable}
         />
-        <OverwriteConfirmDialog>
-          <OverwriteConfirmDialog.Actions.ExportToImage />
-          <OverwriteConfirmDialog.Actions.SaveToDisk />
-          {excalidrawAPI && (
-            <OverwriteConfirmDialog.Action
-              title={t("overwriteConfirm.action.excalidrawPlus.title")}
-              actionLabel={t("overwriteConfirm.action.excalidrawPlus.button")}
-              onClick={() => {
-                exportToExcalidrawPlus(
-                  excalidrawAPI.getSceneElements(),
-                  excalidrawAPI.getAppState(),
-                  excalidrawAPI.getFiles(),
-                  excalidrawAPI.getName(),
-                );
-              }}
-            >
-              {t("overwriteConfirm.action.excalidrawPlus.description")}
-            </OverwriteConfirmDialog.Action>
-          )}
-        </OverwriteConfirmDialog>
         <AppFooter onChange={() => excalidrawAPI?.refresh()} />
         {excalidrawAPI && <AIComponents excalidrawAPI={excalidrawAPI} />}
 
@@ -1088,11 +1080,6 @@ const ExcalidrawWrapper = () => {
         {isCollaborating && isOffline && (
           <div className="alertalert--warning">
             {t("alerts.collabOfflineWarning")}
-          </div>
-        )}
-        {localStorageQuotaExceeded && (
-          <div className="alert alert--danger">
-            {t("alerts.localStorageQuotaExceeded")}
           </div>
         )}
         {latestShareableLink && (
@@ -1133,6 +1120,30 @@ const ExcalidrawWrapper = () => {
 
         <CommandPalette
           customCommandPaletteItems={[
+            {
+              label: "All drawings",
+              category: DEFAULT_CATEGORIES.app,
+              predicate: true,
+              icon: gridIcon,
+              keywords: ["home", "projects", "switch", "open"],
+              perform: drawingActions.showAll,
+            },
+            {
+              label: "New drawing",
+              category: DEFAULT_CATEGORIES.app,
+              predicate: true,
+              icon: PlusIcon,
+              keywords: ["create", "blank"],
+              perform: drawingActions.createNew,
+            },
+            {
+              label: "Import drawings",
+              category: DEFAULT_CATEGORIES.app,
+              predicate: true,
+              icon: LoadIcon,
+              keywords: ["open", "load", "file"],
+              perform: drawingActions.importFiles,
+            },
             {
               label: t("labels.liveCollaboration"),
               category: DEFAULT_CATEGORIES.app,
@@ -1325,18 +1336,12 @@ const ExcalidrawWrapper = () => {
   );
 };
 
-const ExcalidrawApp = () => {
-  const isCloudExportWindow =
-    window.location.pathname === APP_ROUTES.excalidrawPlusExport;
-  if (isCloudExportWindow) {
-    return <ExcalidrawPlusIframeExport />;
-  }
-
+const ExcalidrawApp = ({ drawing }: { drawing: DrawingSession }) => {
   return (
     <TopErrorBoundary>
       <Provider store={appJotaiStore}>
         <ExcalidrawAPIProvider>
-          <ExcalidrawWrapper />
+          <ExcalidrawWrapper drawing={drawing} />
         </ExcalidrawAPIProvider>
       </Provider>
     </TopErrorBoundary>

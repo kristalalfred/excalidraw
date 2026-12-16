@@ -3,7 +3,6 @@ import {
   getDefaultAppState,
 } from "@excalidraw/excalidraw/appState";
 
-import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { AppState } from "@excalidraw/excalidraw/types";
 
 import { STORAGE_KEYS } from "../app_constants";
@@ -34,65 +33,32 @@ export const importUsernameFromLocalStorage = (): string | null => {
   return null;
 };
 
-export const importFromLocalStorage = () => {
-  let savedElements = null;
-  let savedState = null;
-
+export const importAppStateFromLocalStorage = (): Partial<AppState> | null => {
   try {
-    savedElements = localStorage.getItem(STORAGE_KEYS.LOCAL_STORAGE_ELEMENTS);
-    savedState = localStorage.getItem(STORAGE_KEYS.LOCAL_STORAGE_APP_STATE);
-  } catch (error: any) {
-    // Unable to access localStorage
-    console.error(error);
-  }
-
-  let elements: ExcalidrawElement[] = [];
-  if (savedElements) {
-    try {
-      elements = JSON.parse(savedElements);
-    } catch (error: any) {
-      console.error(error);
-      // Do nothing because elements array is already empty
-    }
-  }
-
-  let appState = null;
-  if (savedState) {
-    try {
-      appState = {
+    const savedState = localStorage.getItem(
+      STORAGE_KEYS.LOCAL_STORAGE_APP_STATE,
+    );
+    if (savedState) {
+      return {
         ...getDefaultAppState(),
         ...clearAppStateForLocalStorage(
           JSON.parse(savedState) as Partial<AppState>,
         ),
       };
-    } catch (error: any) {
-      console.error(error);
-      // Do nothing because appState is already null
     }
-  }
-  return { elements, appState };
-};
-
-export const getElementsStorageSize = () => {
-  try {
-    const elements = localStorage.getItem(STORAGE_KEYS.LOCAL_STORAGE_ELEMENTS);
-    const elementsSize = elements?.length || 0;
-    return elementsSize;
   } catch (error: any) {
+    // Unable to access localStorage
     console.error(error);
-    return 0;
   }
+  return null;
 };
 
-export const getTotalStorageSize = () => {
+export const getBrowserStateSize = () => {
   try {
     const appState = localStorage.getItem(STORAGE_KEYS.LOCAL_STORAGE_APP_STATE);
     const collab = localStorage.getItem(STORAGE_KEYS.LOCAL_STORAGE_COLLAB);
 
-    const appStateSize = appState?.length || 0;
-    const collabSize = collab?.length || 0;
-
-    return appStateSize + collabSize + getElementsStorageSize();
+    return (appState?.length || 0) + (collab?.length || 0);
   } catch (error: any) {
     console.error(error);
     return 0;

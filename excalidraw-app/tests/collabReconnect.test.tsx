@@ -7,6 +7,8 @@ import { vi } from "vitest";
 import ExcalidrawApp from "../App";
 import { SYNC_FULL_SCENE_INTERVAL_MS, WS_SUBTYPES } from "../app_constants";
 
+import { createTestDrawing } from "./helpers/drawing";
+
 const { h } = window;
 
 const mocks = vi.hoisted(() => {
@@ -89,7 +91,7 @@ describe("collaboration after a reconnect", () => {
   });
 
   it("catches up from storage, keeping what changed locally", async () => {
-    await render(<ExcalidrawApp />);
+    await render(<ExcalidrawApp drawing={createTestDrawing()} />);
 
     act(() => {
       window.collab.startCollaboration(ROOM);
@@ -151,7 +153,7 @@ describe("collaboration after a reconnect", () => {
   });
 
   it("keeps the scene when everyone else has left meanwhile", async () => {
-    await render(<ExcalidrawApp />);
+    await render(<ExcalidrawApp drawing={createTestDrawing()} />);
 
     act(() => {
       window.collab.startCollaboration(ROOM);
@@ -197,7 +199,7 @@ describe("collaboration after a reconnect", () => {
   });
 
   it("doesn't read storage again after leaving the room", async () => {
-    await render(<ExcalidrawApp />);
+    await render(<ExcalidrawApp drawing={createTestDrawing()} />);
 
     act(() => {
       window.collab.startCollaboration(ROOM);
