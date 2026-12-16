@@ -131,6 +131,27 @@ describe("drawings API", () => {
     expect(body.scene).toEqual(scene("a", "b"));
   });
 
+  it("lists what is written in the drawings one can open", async () => {
+    const { id } = await create("Flow", {
+      scene: {
+        elements: [
+          { text: "Player\nstarts", originalText: "Player starts" },
+          { text: "Gone", isDeleted: true },
+          { type: "rectangle" },
+          { type: "frame", name: "Start-up \u0000" },
+        ],
+        appState: {},
+      },
+    });
+    const texts = await call("GET", "/api/drawings/text");
+    expect(texts.body).toEqual([
+      { id, text: "Player starts\nStart-up \u0000" },
+    ]);
+
+    const member = await addMember("Member");
+    expect((await member.call("GET", "/api/drawings/text")).body).toEqual([]);
+  });
+
   it("refuses a save based on an outdated version", async () => {
     const { id } = await create("Shared", { scene: scene("a") });
     const save = (...ids: string[]) =>

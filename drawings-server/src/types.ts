@@ -35,6 +35,12 @@ export type DrawingList = {
   drawings: DrawingInfo[];
 };
 
+/** what is written in a drawing */
+export type DrawingText = {
+  id: string;
+  text: string;
+};
+
 export type StoredScene = {
   elements: unknown[];
   appState: Record<string, unknown>;

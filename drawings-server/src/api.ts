@@ -172,6 +172,11 @@ const DRAWING_ROUTES: Route<DrawingStore>[] = [
   ],
   [
     "GET",
+    /^\/api\/drawings\/text$/,
+    async (_, store) => ({ json: await store.listTexts() }),
+  ],
+  [
+    "GET",
     /^\/api\/drawings\/([\w-]+)$/,
     async ({ params: [id] }, store) => ({ json: found(await store.get(id)) }),
   ],

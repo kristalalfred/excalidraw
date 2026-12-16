@@ -6,10 +6,12 @@ import type {
   DrawingChanges,
   DrawingInfo,
   DrawingList,
+  DrawingText,
   NewDrawing,
   Project,
   ProjectChanges,
   SceneUpdate,
+  StoredScene,
 } from "./types";
 
 const CAN_OPEN_PROJECT = "(projects.owner_id = $1 or projects.is_shared)";
@@ -49,6 +51,13 @@ const toProject = (row: Row): Project => ({
   isMine: row.is_mine,
 });
 
+const getText = (scene: StoredScene) =>
+  (scene.elements as Record<string, unknown>[])
+    .filter(({ isDeleted }) => !isDeleted)
+    .map(({ originalText, text, name }) => originalText || text || name)
+    .filter((text) => typeof text === "string")
+    .join("\n");
+
 /** The drawings and projects one user can open. In every query, $1 is the
  * user. */
 export class DrawingStore {
@@ -69,6 +78,16 @@ export class DrawingStore {
       projects: projects.map(toProject),
       drawings: drawings.map(toInfo),
     };
+  }
+
+  async listTexts(): Promise<DrawingText[]> {
+    const rows = await this.query(
+      `select id, scene from drawings where ${CAN_OPEN}`,
+    );
+    return rows.map(({ id, scene }) => ({
+      id,
+      text: getText(JSON.parse(scene)),
+    }));
   }
 
   /** @returns null if the project can't be opened */
