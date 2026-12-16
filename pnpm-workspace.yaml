@@ -1,4 +1,5 @@
 packages:
+  - drawings-server
   - excalidraw-app
   - packages/*
   - examples/*

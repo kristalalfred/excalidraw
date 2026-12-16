@@ -1,0 +1,22 @@
+{
+  "name": "drawings-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "pg": "8.23.1"
+  },
+  "prettier": "@excalidraw/prettier-config",
+  "scripts": {
+    "build": "esbuild src/main.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/main.js",
+    "start": "node dist/main.js",
+    "test": "vitest run --config vitest.config.mts"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1"
+  }
+}
