@@ -18,6 +18,8 @@ export type CommandPaletteItem = {
   haystack?: string;
   icon?: Action["icon"];
   category: string;
+  /** listed only when searching (e.g. items of a long list) */
+  searchOnly?: boolean;
   order?: number;
   predicate?: boolean | Action["predicate"];
   shortcut?: string | null;
