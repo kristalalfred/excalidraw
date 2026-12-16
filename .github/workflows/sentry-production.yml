@@ -20,7 +20,7 @@ jobs:
       - name: Install and build
         run: |
           pnpm install --frozen-lockfile
-          pnpm build:app
+          pnpm --dir excalidraw-app build:app
         env:
           CI: true
       - name: Install Sentry

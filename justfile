@@ -6,12 +6,11 @@ dev port="3033":
     cd excalidraw-app && VITE_APP_ENABLE_ESLINT=false pnpm exec vite --port {{port}} --strictPort --open false
 
 build:
-    pnpm --dir excalidraw-app build:app:docker
-    pnpm --dir drawings-server build
+    pnpm build
 
 # Run the production build
 serve port="3033": build
-    NODE_ENV=production PORT={{port}} pnpm --dir drawings-server start
+    NODE_ENV=production PORT={{port}} pnpm start
 
 check:
     pnpm test:typecheck
