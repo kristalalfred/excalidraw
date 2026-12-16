@@ -31,6 +31,7 @@ const getArguments = (
   "--verbose",
   "--input-format=stream-json",
   "--output-format=stream-json",
+  "--include-partial-messages",
   `--model=${model}`,
   `--effort=${effort}`,
   `--system-prompt=${instructions}`,
@@ -95,11 +96,10 @@ export class Claude {
       this.lastError = line;
       return;
     }
-    if (event.type === "assistant") {
-      for (const block of event.message.content) {
-        if (block.type === "tool_use") {
-          this.handlers.onToolUse(block.name.replace(TOOL_PREFIX, ""));
-        }
+    if (event.type === "stream_event") {
+      const block = event.event.content_block;
+      if (block?.type === "tool_use") {
+        this.handlers.onToolUse(block.name.replace(TOOL_PREFIX, ""));
       }
     } else if (event.type === "result") {
       this.handlers.onAnswer({

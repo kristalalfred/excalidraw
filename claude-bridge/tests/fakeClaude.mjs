@@ -37,9 +37,10 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
   const results = [];
   for (const name of request.split(" then ")) {
     emit({
-      type: "assistant",
-      message: {
-        content: [{ type: "tool_use", name: `mcp__excalidraw__${name}` }],
+      type: "stream_event",
+      event: {
+        type: "content_block_start",
+        content_block: { type: "tool_use", name: `mcp__excalidraw__${name}` },
       },
     });
     const { content } = await callMcp("tools/call", {

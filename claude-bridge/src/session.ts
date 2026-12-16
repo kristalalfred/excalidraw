@@ -42,6 +42,8 @@ export class Session {
   private instructions = "";
   private page: WebSocket | null = null;
   private claude: Claude | null = null;
+  /** whether it knows what was asked before */
+  private isClaudeInformed = false;
   private exchanges: Exchange[] = [];
   private calls = new Map<number, (result: ToolResult) => void>();
   private nextId = 1;
@@ -78,7 +80,9 @@ export class Session {
 
   receive(message: PageMessage) {
     this.stayAlive();
-    if (message.type === "ask") {
+    if (message.type === "prepare") {
+      this.claude ??= this.start();
+    } else if (message.type === "ask") {
       this.ask(message.text, message.context);
     } else if (message.type === "stop") {
       this.stop();
@@ -147,11 +151,11 @@ export class Session {
   private ask(text: string, context: string) {
     this.stop();
     this.newContext = null;
-    const earlier = this.claude ? [] : this.exchanges;
+    const earlier = this.isClaudeInformed ? [] : this.exchanges;
     this.exchanges = [
       ...this.exchanges,
       {
-        id: this.nextId++,
+        id: Math.max(Date.now(), (this.exchanges.at(-1)?.id ?? 0) + 1),
         request: text,
         status: "running" as const,
         activity: null,
@@ -159,6 +163,7 @@ export class Session {
       },
     ].slice(-EXCHANGES_LIMIT);
     this.claude ??= this.start();
+    this.isClaudeInformed = true;
     this.claude.ask(
       [
         earlier.length && inTag("earlier_requests", describe(earlier)),
@@ -172,6 +177,7 @@ export class Session {
   }
 
   private start() {
+    this.isClaudeInformed = false;
     return new Claude(this.config, this.mcpUrl, this.instructions, {
       onToolUse: (name) =>
         this.change({
@@ -182,6 +188,7 @@ export class Session {
         this.finish(isError ? "failed" : "done", text),
       onExit: (error) => {
         this.claude = null;
+        this.isClaudeInformed = false;
         this.finish("failed", error);
       },
     });
@@ -191,6 +198,7 @@ export class Session {
     if (this.running) {
       this.claude?.close();
       this.claude = null;
+      this.isClaudeInformed = false;
       this.finish("stopped", null);
     }
   }

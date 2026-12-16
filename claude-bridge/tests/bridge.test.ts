@@ -74,6 +74,7 @@ const openPage = async (
     socket,
     activities,
     ask: (text: string) => send({ type: "ask", text, context: "at home" }),
+    prepare: () => send({ type: "prepare" }),
     stop: () => send({ type: "stop" }),
     last: () => exchanges.at(-1),
     waitFor: (status: Exchange["status"], request?: string) =>
@@ -135,6 +136,7 @@ describe("bridge to Claude Code", () => {
     page.stop();
     await page.waitFor("stopped");
 
+    page.prepare();
     page.ask("repeat the prompt");
     const { answer } = await page.waitFor("done", "repeat the prompt");
     expect(answer).toContain("- draw\n  drawn");

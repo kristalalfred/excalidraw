@@ -27,6 +27,8 @@ export type PageMessage =
       context: string;
       tools: ToolInfo[];
     }
+  /** there will probably be a request soon */
+  | { type: "prepare" }
   | { type: "ask"; text: string; context: string }
   | { type: "stop" }
   | {
