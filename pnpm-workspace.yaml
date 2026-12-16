@@ -1,4 +1,5 @@
 packages:
+  - claude-bridge
   - drawings-server
   - excalidraw-app
   - packages/*

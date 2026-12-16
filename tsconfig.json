@@ -20,6 +20,6 @@
     "baseUrl": ".",
     "customConditions": ["excalidraw-source"]
   },
-  "include": ["packages", "excalidraw-app", "drawings-server"],
+  "include": ["packages", "excalidraw-app", "drawings-server", "claude-bridge"],
   "exclude": ["examples", "dist", "types", "tests"]
 }
