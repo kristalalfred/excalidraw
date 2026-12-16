@@ -70,7 +70,7 @@ const shortcutMap: Record<ShortcutName, string[]> = {
   clearCanvas: [getShortcutKey("CtrlOrCmd+Delete")],
   imageExport: [getShortcutKey("CtrlOrCmd+Shift+E")],
   commandPalette: [
-    getShortcutKey("CtrlOrCmd+/"),
+    getShortcutKey("CtrlOrCmd+K"),
     getShortcutKey("CtrlOrCmd+Shift+P"),
   ],
   cut: [getShortcutKey("CtrlOrCmd+X")],
@@ -113,7 +113,7 @@ const shortcutMap: Record<ShortcutName, string[]> = {
   distributeHorizontally: [getShortcutKey("Alt+H")],
   distributeVertically: [getShortcutKey("Alt+V")],
   viewMode: [getShortcutKey("Alt+R")],
-  hyperlink: [getShortcutKey("CtrlOrCmd+K")],
+  hyperlink: [getShortcutKey("CtrlOrCmd+Shift+K")],
   toggleElementLock: [getShortcutKey("CtrlOrCmd+Shift+L")],
   resetZoom: [getShortcutKey("CtrlOrCmd+0")],
   zoomOut: [getShortcutKey("CtrlOrCmd+-")],

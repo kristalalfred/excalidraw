@@ -27,6 +27,28 @@ $verticalBreakpoint: 861px;
       }
     }
 
+    .Modal__content:has(.command-prompt) {
+      height: auto;
+    }
+
+    .command-prompt__field {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+
+      .ExcTextField {
+        flex: 1;
+      }
+    }
+
+    .command-prompt__name {
+      padding: 0.25rem 0.625rem;
+      border-radius: var(--border-radius-lg);
+      background-color: var(--color-primary);
+      color: var(--island-bg-color);
+      font-weight: 600;
+    }
+
     .shortcuts-wrapper {
       display: flex;
       justify-content: center;

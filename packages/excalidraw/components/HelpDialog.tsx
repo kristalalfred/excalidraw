@@ -251,7 +251,7 @@ export const HelpDialog = ({ onClose }: { onClose?: () => void }) => {
             />
             <Shortcut
               label={t("toolBar.link")}
-              shortcuts={[getShortcutKey("CtrlOrCmd+K")]}
+              shortcuts={[getShortcutKey("CtrlOrCmd+Shift+K")]}
             />
             <Shortcut
               label={t("toolBar.convertElementType")}

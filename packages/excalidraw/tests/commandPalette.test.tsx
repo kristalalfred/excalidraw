@@ -13,11 +13,15 @@ import { CaptureUpdateAction } from "@excalidraw/history";
 
 import type { ExcalidrawEllipseElement } from "@excalidraw/element/types";
 
+import { TOOLS } from "../components/Tools";
+import { t } from "../i18n";
 import { CommandPalette, Excalidraw } from "../index";
 
 import { API } from "./helpers/api";
 import { Keyboard } from "./helpers/ui";
 import { act, fireEvent, render, waitFor } from "./test-utils";
+
+import type { ToolbarToolType } from "../components/Tools";
 
 const { h } = window;
 
@@ -610,5 +614,91 @@ describe("command palette", () => {
         expect(getCommandNames()).toEqual(expect.arrayContaining(fontSize)),
       );
     });
+  });
+
+  describe("commands asking for text", () => {
+    const perform = vi.fn();
+    const getPromptInput = () =>
+      document.querySelector<HTMLInputElement>(".command-prompt input");
+    const getSearchInput = () =>
+      document.querySelector<HTMLInputElement>(
+        ".command-palette-dialog input",
+      )!;
+
+    beforeEach(async () => {
+      perform.mockClear();
+      await render(
+        <Excalidraw handleKeyboardGlobally>
+          <CommandPalette
+            customCommandPaletteItems={[
+              {
+                label: "Do",
+                category: "Other",
+                prompt: { placeholder: "What to do" },
+                perform,
+              },
+            ]}
+          />
+        </Excalidraw>,
+      );
+      fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+      await waitFor(() =>
+        expect(
+          document.querySelector(".command-palette-dialog"),
+        ).not.toBeNull(),
+      );
+      fireEvent.change(getSearchInput(), { target: { value: "do" } });
+      await waitFor(() => expect(getCommandNames()[0]).toBe("Do"));
+      fireEvent.keyDown(getSearchInput(), { key: KEYS.ENTER });
+      await waitFor(() => expect(getPromptInput()).not.toBeNull());
+    });
+
+    it("passes on the text and closes", async () => {
+      fireEvent.change(getPromptInput()!, {
+        target: { value: " draw a cat " },
+      });
+      fireEvent.keyDown(getPromptInput()!, { key: KEYS.ENTER });
+
+      await waitFor(() => expect(perform).toHaveBeenCalledTimes(1));
+      expect(perform.mock.calls[0][0].text).toBe("draw a cat");
+      expect(h.state.openDialog).toBeNull();
+    });
+
+    it("goes back to the commands on a new press of backspace only", async () => {
+      const press = (repeat: boolean) =>
+        fireEvent.keyDown(getPromptInput()!, { key: KEYS.BACKSPACE, repeat });
+
+      fireEvent.change(getPromptInput()!, { target: { value: "x" } });
+      press(false);
+      expect(getPromptInput()).not.toBeNull();
+
+      fireEvent.change(getPromptInput()!, { target: { value: "" } });
+      press(true);
+      expect(getPromptInput()).not.toBeNull();
+
+      press(false);
+      expect(getPromptInput()).toBeNull();
+      expect(getSearchInput().value).toBe("");
+      expect(getCommandNames().length).toBeGreaterThan(1);
+      expect(perform).not.toHaveBeenCalled();
+    });
+  });
+
+  it("lists every tool", async () => {
+    await render(
+      <Excalidraw>
+        <CommandPalette />
+      </Excalidraw>,
+    );
+    await openCommandPalette();
+    await waitFor(() =>
+      expect(getCommandNames()).toEqual(
+        expect.arrayContaining(
+          Object.keys(TOOLS).map((tool) =>
+            t(`toolBar.${tool as ToolbarToolType}`),
+          ),
+        ),
+      ),
+    );
   });
 });

@@ -27,7 +27,7 @@ import {
   isCommandAvailable,
 } from "./editorCommands";
 
-import type { CommandPaletteItem } from "./types";
+import type { CommandData, CommandPaletteItem } from "./types";
 
 /** how many recently used commands are remembered */
 const RECENT_COMMANDS_LIMIT = 5;
@@ -125,7 +125,8 @@ function CommandPaletteInner({
 
   const executeCommand = (
     command: CommandPaletteItem,
-    event: React.MouseEvent | React.KeyboardEvent | KeyboardEvent,
+    event: CommandData["event"],
+    text?: string,
   ) => {
     if (uiAppState.openDialog?.name === "commandPalette") {
       event.stopPropagation();
@@ -136,7 +137,7 @@ function CommandPaletteInner({
           // the scene may have changed while the palette was open
           // (e.g. a collaborator deleted the selected element)
           if (isCommandAvailable(command, app.state, { app, appProps })) {
-            command.perform({ actionManager, event });
+            command.perform({ actionManager, event, text });
             const id = getCommandId(command);
             setRecentIds((ids) =>
               [id, ...ids.filter((recentId) => recentId !== id)].slice(

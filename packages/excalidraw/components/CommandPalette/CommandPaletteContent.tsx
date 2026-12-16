@@ -19,7 +19,7 @@ import { DEFAULT_CATEGORIES } from "./categories";
 
 import "./CommandPalette.scss";
 
-import type { CommandPaletteItem } from "./types";
+import type { CommandData, CommandPaletteItem } from "./types";
 import type { UIAppState } from "../../types";
 
 /** how many recently used commands are offered at most */
@@ -32,6 +32,10 @@ const isSameCommand = (
   a: CommandPaletteItem | null,
   b: CommandPaletteItem | null,
 ) => !!a && !!b && getCommandId(a) === getCommandId(b);
+
+const isNamed = (command: CommandPaletteItem, name: string) =>
+  deburr(command.label.toLocaleLowerCase()) ===
+  deburr(name.trim().toLocaleLowerCase());
 
 const getCategoryOrder = (category: string) => {
   switch (category) {
@@ -82,9 +86,15 @@ export const isCommandPaletteToggleShortcut = (event: KeyboardEvent) => {
     !event.altKey &&
     event[KEYS.CTRL_OR_CMD] &&
     ((event.shiftKey && event.key.toLowerCase() === KEYS.P) ||
+      (!event.shiftKey && event.key.toLowerCase() === KEYS.K) ||
       event.key === KEYS.SLASH)
   );
 };
+
+type PromptCommand = MarkRequired<CommandPaletteItem, "prompt">;
+
+const hasPrompt = (command: CommandPaletteItem): command is PromptCommand =>
+  !!command.prompt;
 
 export type CommandPaletteContentProps = {
   commands: readonly CommandPaletteItem[];
@@ -100,14 +110,103 @@ export type CommandPaletteContentProps = {
   availabilityKey?: string;
   onExecute: (
     command: CommandPaletteItem,
-    event: React.MouseEvent | React.KeyboardEvent | KeyboardEvent,
+    event: CommandData["event"],
+    text?: string,
   ) => void;
   showShortcuts: boolean;
   /** for icons that depend on it */
   appState?: UIAppState;
 };
 
+const CommandPromptForm = ({
+  command,
+  showShortcuts,
+  onSubmit,
+  onLeave,
+}: {
+  command: PromptCommand;
+  showShortcuts: boolean;
+  onSubmit: (text: string, event: React.KeyboardEvent) => void;
+  onLeave: () => void;
+}) => {
+  const { placeholder, className, Content } = command.prompt;
+  const [text, setText] = useState("");
+
+  return (
+    <div className={clsx("command-prompt", className)}>
+      <div className="command-prompt__field">
+        <span className="command-prompt__name">{command.label}</span>
+        <TextField
+          value={text}
+          placeholder={placeholder}
+          onChange={setText}
+          selectOnRender
+          fullWidth
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) {
+              return;
+            }
+            if (event.key === KEYS.ENTER && text.trim()) {
+              onSubmit(text.trim(), event);
+            } else if (event.key === KEYS.BACKSPACE && !text && !event.repeat) {
+              event.preventDefault();
+              onLeave();
+            }
+          }}
+        />
+      </div>
+      {showShortcuts && (
+        <div className="shortcuts-wrapper">
+          <CommandShortcutHint shortcut="↵">
+            {t("commandPalette.shortcuts.confirm")}
+          </CommandShortcutHint>
+          <CommandShortcutHint shortcut="⌫">
+            {t("commandPalette.shortcuts.back")}
+          </CommandShortcutHint>
+          <CommandShortcutHint shortcut={getShortcutKey("Esc")}>
+            {t("commandPalette.shortcuts.close")}
+          </CommandShortcutHint>
+        </div>
+      )}
+      {Content && <Content />}
+    </div>
+  );
+};
+
 export const CommandPaletteContent = ({
+  onExecute,
+  ...props
+}: CommandPaletteContentProps) => {
+  const [promptCommand, setPromptCommand] = useState<PromptCommand | null>(
+    null,
+  );
+
+  if (promptCommand) {
+    return (
+      <CommandPromptForm
+        command={promptCommand}
+        showShortcuts={props.showShortcuts}
+        onSubmit={(text, event) => onExecute(promptCommand, event, text)}
+        onLeave={() => setPromptCommand(null)}
+      />
+    );
+  }
+
+  return (
+    <CommandList
+      {...props}
+      onExecute={(command, event) => {
+        if (hasPrompt(command)) {
+          setPromptCommand(command);
+        } else {
+          onExecute(command, event);
+        }
+      }}
+    />
+  );
+};
+
+const CommandList = ({
   commands,
   recentIds,
   isCommandAvailable,
@@ -304,7 +403,11 @@ export const CommandPaletteContent = ({
       .filter(_query, matchingCommands, {
         extract: (command) => command.haystack ?? "",
       })
-      .sort((a, b) => b.score - a.score)
+      .sort(
+        (a, b) =>
+          Number(isNamed(b.original, commandSearch)) -
+            Number(isNamed(a.original, commandSearch)) || b.score - a.score,
+      )
       .map((item) => item.original);
 
     setCommandsByCategory(getNextCommandsByCategory(matchingCommands));

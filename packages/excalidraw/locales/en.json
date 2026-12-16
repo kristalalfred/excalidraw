@@ -790,6 +790,7 @@
     "shortcuts": {
       "select": "Select",
       "confirm": "Confirm",
+      "back": "Back",
       "close": "Close"
     },
     "recents": "Recently used",
