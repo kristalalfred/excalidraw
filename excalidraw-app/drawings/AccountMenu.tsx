@@ -1,23 +1,19 @@
 import { DropdownMenu } from "radix-ui";
-import { useState } from "react";
 
 import { createInviteLink, signOut } from "./api";
 import { HOME_URL } from "./location";
-import { PeopleDialog } from "./PeopleDialog";
 
 import type { User } from "../../drawings-server/src/types";
 
 export const AccountMenu = ({
   user,
-  isDark,
+  onShowPeople,
   attempt,
 }: {
   user: User;
-  isDark: boolean;
+  onShowPeople: () => void;
   attempt: (action: () => Promise<unknown>) => Promise<void>;
 }) => {
-  const [isShowingPeople, setIsShowingPeople] = useState(false);
-
   return (
     <div className="account">
       <DropdownMenu.Root modal={false}>
@@ -31,7 +27,7 @@ export const AccountMenu = ({
           sideOffset={4}
         >
           {user.isOwner && (
-            <DropdownMenu.Item onSelect={() => setIsShowingPeople(true)}>
+            <DropdownMenu.Item onSelect={onShowPeople}>
               People
             </DropdownMenu.Item>
           )}
@@ -58,14 +54,6 @@ export const AccountMenu = ({
           </DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Root>
-      {isShowingPeople && (
-        <PeopleDialog
-          user={user}
-          isDark={isDark}
-          attempt={attempt}
-          onClose={() => setIsShowingPeople(false)}
-        />
-      )}
     </div>
   );
 };

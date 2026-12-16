@@ -13,7 +13,7 @@ export const useDrawingActions = (
   drawing: DrawingSession,
   excalidrawAPI: ExcalidrawImperativeAPI | null,
 ) => {
-  const { id, projectId } = drawing.info;
+  const { id } = drawing.info;
   const [name, setName] = useState(drawing.info.name);
 
   useEffect(() => {
@@ -60,14 +60,19 @@ export const useDrawingActions = (
         attempt(async () => {
           setName((await changeDrawing(id, { name: newName })).name);
         }),
-      showAll: () => leaveTo(getProjectUrl(projectId)),
+      goTo: leaveTo,
+      showAll: () => leaveTo(getProjectUrl(drawing.info.projectId)),
       createNew: () =>
         attempt(async () => {
-          const created = await createDrawing({ name: "Untitled", projectId });
+          const created = await createDrawing({
+            name: "Untitled",
+            projectId: drawing.info.projectId,
+          });
           await leaveTo(getDrawingUrl(created.id));
         }),
       importFiles: () =>
         attempt(async () => {
+          const { projectId } = drawing.info;
           const { imported, failed } = await importFiles(
             await pickFiles(),
             projectId,
@@ -82,7 +87,7 @@ export const useDrawingActions = (
           }
         }),
     }),
-    [attempt, leaveTo, id, projectId],
+    [attempt, leaveTo, id, drawing],
   );
 
   useEffect(() => {

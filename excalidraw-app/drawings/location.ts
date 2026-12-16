@@ -2,7 +2,10 @@ import { APP_NAME } from "@excalidraw/common";
 
 export const HOME_URL = "/";
 
-export const getDrawingUrl = (id: string) => `/d/${id}`;
+export const TRASH_URL = "/?trash";
+
+export const getDrawingUrl = (id: string, elementId?: string) =>
+  elementId ? `/d/${id}?element=${encodeURIComponent(elementId)}` : `/d/${id}`;
 
 export const getProjectUrl = (projectId: string | null) =>
   projectId ? `/?project=${projectId}` : HOME_URL;

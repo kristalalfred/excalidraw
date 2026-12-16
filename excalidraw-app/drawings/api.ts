@@ -3,6 +3,7 @@ import type {
   DrawingChanges,
   DrawingInfo,
   DrawingList,
+  DrawingText,
   NewDrawing,
   Person,
   Project,
@@ -38,6 +39,9 @@ const request = async <T>(
 const path = (id: string) => `/drawings/${encodeURIComponent(id)}`;
 
 export const listDrawings = () => request<DrawingList>("GET", "/drawings");
+
+export const listDrawingTexts = () =>
+  request<DrawingText[]>("GET", "/drawings/text");
 
 export const createDrawing = (drawing: NewDrawing) =>
   request<DrawingInfo>("POST", "/drawings", drawing);

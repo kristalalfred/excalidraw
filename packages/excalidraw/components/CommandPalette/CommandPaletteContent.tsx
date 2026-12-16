@@ -16,6 +16,7 @@ import { TextField } from "../TextField";
 import { boltIcon, historyCommandIcon, searchIcon } from "../icons";
 
 import { DEFAULT_CATEGORIES } from "./categories";
+import { isCommandPaletteToggleShortcut } from "./shortcut";
 
 import "./CommandPalette.scss";
 
@@ -78,16 +79,6 @@ const CommandShortcutHint = ({
       })}
       <div className="shortcut-desc">{children}</div>
     </div>
-  );
-};
-
-export const isCommandPaletteToggleShortcut = (event: KeyboardEvent) => {
-  return (
-    !event.altKey &&
-    event[KEYS.CTRL_OR_CMD] &&
-    ((event.shiftKey && event.key.toLowerCase() === KEYS.P) ||
-      (!event.shiftKey && event.key.toLowerCase() === KEYS.K) ||
-      event.key === KEYS.SLASH)
   );
 };
 

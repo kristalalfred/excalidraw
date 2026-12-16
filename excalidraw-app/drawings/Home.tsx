@@ -5,7 +5,22 @@ import {
   searchIcon,
 } from "@excalidraw/excalidraw/components/icons";
 import clsx from "clsx";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
+import { EVENT } from "@excalidraw/common";
+import { isCommandPaletteToggleShortcut } from "@excalidraw/excalidraw/components/CommandPalette/shortcut";
+
+import { DoStatus } from "../do/Do";
+import { doSession } from "../do/DoSession";
+import { getLibraryTools } from "../do/libraryTools";
 
 import { useHandleAppTheme } from "../useHandleAppTheme";
 
@@ -25,7 +40,9 @@ import { AccountMenu } from "./AccountMenu";
 import { clearBrowserState } from "./browserState";
 import { DrawingCard } from "./DrawingCard";
 import { importFiles, pickFiles } from "./importFiles";
-import { getDrawingUrl, getProjectUrl } from "./location";
+import { getDrawingUrl, getProjectUrl, HOME_URL, TRASH_URL } from "./location";
+import { getHomeCommands } from "./homeCommands";
+import { PeopleDialog } from "./PeopleDialog";
 import { isInPlace, ProjectNav } from "./ProjectNav";
 
 import "./Home.scss";
@@ -39,10 +56,12 @@ type Notice = {
   action?: { label: string; perform: () => void };
 };
 
+const HomePalette = lazy(() => import("./HomePalette"));
+
 const NOTICE_DURATION = 7000;
 
-const getPlace = (): Place => {
-  const params = new URLSearchParams(window.location.search);
+const getPlace = (search = window.location.search): Place => {
+  const params = new URLSearchParams(search);
   const projectId = params.get("project");
   return projectId
     ? { type: "project", id: projectId }
@@ -51,21 +70,23 @@ const getPlace = (): Place => {
 
 const getPlaceUrl = (place: Place) =>
   place.type === "trash"
-    ? "/?trash"
+    ? TRASH_URL
     : getProjectUrl(place.type === "project" ? place.id : null);
 
 const hasFiles = (event: React.DragEvent) =>
   event.dataTransfer.types.includes("Files");
 
 export const Home = ({ user }: { user: User }) => {
-  const { editorTheme } = useHandleAppTheme();
+  const { editorTheme, setAppTheme } = useHandleAppTheme();
   const isDark = editorTheme === THEME.DARK;
   const [list, setList] = useState<DrawingList | null>(null);
-  const [place, setPlace] = useState(getPlace);
+  const [place, setPlace] = useState(() => getPlace());
   const [search, setSearch] = useState("");
   const [notice, setNotice] = useState<Notice | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [isDropTarget, setIsDropTarget] = useState(false);
+  const [isPaletteOpen, setIsPaletteOpen] = useState(false);
+  const [isShowingPeople, setIsShowingPeople] = useState(false);
   const dragDepthRef = useRef(0);
 
   const project =
@@ -107,6 +128,18 @@ export const Home = ({ user }: { user: User }) => {
         setList(await listDrawings());
       }),
     [attempt],
+  );
+
+  const open = useCallback(
+    (url: string) => {
+      const { pathname, search } = new URL(url, window.location.href);
+      if (pathname === HOME_URL) {
+        go(getPlace(search));
+        return {};
+      }
+      return { leave: () => window.location.assign(url) };
+    },
+    [go],
   );
 
   const importInto = useCallback(
@@ -170,6 +203,35 @@ export const Home = ({ user }: { user: User }) => {
     document.title = title;
   }, [title]);
 
+  const titleRef = useRef(title);
+  titleRef.current = title;
+
+  useEffect(
+    () =>
+      doSession.enter({
+        handlers: getLibraryTools({
+          go: open,
+          onChange: refresh,
+          setTheme: setAppTheme,
+        }),
+        getContext: () =>
+          `The person is at the list of drawings, looking at "${titleRef.current}". No drawing is open.`,
+      }),
+    [open, refresh, setAppTheme],
+  );
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isCommandPaletteToggleShortcut(event)) {
+        event.preventDefault();
+        event.stopPropagation();
+        setIsPaletteOpen((isOpen) => !isOpen);
+      }
+    };
+    window.addEventListener(EVENT.KEYDOWN, onKeyDown, true);
+    return () => window.removeEventListener(EVENT.KEYDOWN, onKeyDown, true);
+  }, []);
+
   useEffect(() => {
     if (notice) {
       const timer = setTimeout(() => setNotice(null), NOTICE_DURATION);
@@ -204,6 +266,24 @@ export const Home = ({ user }: { user: User }) => {
       },
     };
   }, [run]);
+
+  const createProjectNamed = (name: string) =>
+    run(async () => {
+      const { id } = await createProject(name);
+      go({ type: "project", id });
+    });
+
+  const commands = getHomeCommands({
+    user,
+    list,
+    isDark,
+    open: (url) => open(url).leave?.(),
+    createDrawing: createNew,
+    createProject: createProjectNamed,
+    importDrawings: () => attempt(async () => importInto(await pickFiles())),
+    showPeople: () => setIsShowingPeople(true),
+    setTheme: setAppTheme,
+  });
 
   const query = search.trim().toLowerCase();
   const shown = list?.drawings.filter(
@@ -244,12 +324,7 @@ export const Home = ({ user }: { user: User }) => {
         projects={list?.projects ?? []}
         drawings={list?.drawings ?? []}
         onGo={go}
-        onCreate={(name) =>
-          run(async () => {
-            const { id } = await createProject(name);
-            go({ type: "project", id });
-          })
-        }
+        onCreate={createProjectNamed}
         onRename={({ id }, name) => run(() => changeProject(id, { name }))}
         onShare={({ id }, isShared) =>
           run(() => changeProject(id, { isShared }))
@@ -270,7 +345,11 @@ export const Home = ({ user }: { user: User }) => {
           }
         }}
       >
-        <AccountMenu user={user} isDark={isDark} attempt={attempt} />
+        <AccountMenu
+          user={user}
+          onShowPeople={() => setIsShowingPeople(true)}
+          attempt={attempt}
+        />
       </ProjectNav>
       <main className="home__main">
         <header className="home__header">
@@ -338,6 +417,24 @@ export const Home = ({ user }: { user: User }) => {
             </button>
           ))}
       </main>
+      {isShowingPeople && (
+        <PeopleDialog
+          user={user}
+          isDark={isDark}
+          attempt={attempt}
+          onClose={() => setIsShowingPeople(false)}
+        />
+      )}
+      {isPaletteOpen && (
+        <Suspense>
+          <HomePalette
+            commands={commands}
+            isDark={isDark}
+            onClose={() => setIsPaletteOpen(false)}
+          />
+        </Suspense>
+      )}
+      <DoStatus />
       {isDropTarget && (
         <div className="home__drop">
           <span>{project ? `Import to ${project.name}` : "Import"}</span>

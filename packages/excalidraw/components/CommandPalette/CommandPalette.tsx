@@ -16,11 +16,8 @@ import {
 import { Dialog } from "../Dialog";
 
 import * as defaultItems from "./defaultCommandPaletteItems";
-import {
-  CommandPaletteContent,
-  getCommandId,
-  isCommandPaletteToggleShortcut,
-} from "./CommandPaletteContent";
+import { CommandPaletteContent, getCommandId } from "./CommandPaletteContent";
+import { isCommandPaletteToggleShortcut } from "./shortcut";
 import {
   getEditorCommands,
   getLibraryCommands,

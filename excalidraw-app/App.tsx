@@ -11,7 +11,6 @@ import {
 } from "@excalidraw/excalidraw";
 import { trackEvent } from "@excalidraw/excalidraw/analytics";
 import { getDefaultAppState } from "@excalidraw/excalidraw/appState";
-import { CommandPalette } from "@excalidraw/excalidraw/components/CommandPalette/CommandPalette";
 import { DEFAULT_CATEGORIES } from "@excalidraw/excalidraw/components/CommandPalette/categories";
 import { ErrorDialog } from "@excalidraw/excalidraw/components/ErrorDialog";
 import { ShareableLinkDialog } from "@excalidraw/excalidraw/components/ShareableLinkDialog";
@@ -69,6 +68,7 @@ import type {
   UIAppState,
   ExcalidrawProps,
 } from "@excalidraw/excalidraw/types";
+import type { CommandPaletteItem } from "@excalidraw/excalidraw/components/CommandPalette/types";
 import type { ResolutionType } from "@excalidraw/common/utility-types";
 import type { ResolvablePromise } from "@excalidraw/common/utils";
 
@@ -91,6 +91,7 @@ import Collab, {
   isOfflineAtom,
   userToFollowAtom,
 } from "./collab/Collab";
+import { AppCommandPalette } from "./components/AppCommandPalette";
 import { AppFooter } from "./components/AppFooter";
 import { AppMainMenu } from "./components/AppMainMenu";
 import { AppWelcomeScreen } from "./components/AppWelcomeScreen";
@@ -885,6 +886,103 @@ const ExcalidrawWrapper = ({ drawing }: { drawing: DrawingSession }) => {
   //   // console.log("onExport");
   // };
 
+  const commands: CommandPaletteItem[] = [
+    {
+      label: "All drawings",
+      category: DEFAULT_CATEGORIES.app,
+      predicate: true,
+      icon: gridIcon,
+      keywords: ["home", "projects", "switch", "open"],
+      perform: drawingActions.showAll,
+    },
+    {
+      label: "New drawing",
+      category: DEFAULT_CATEGORIES.app,
+      predicate: true,
+      icon: PlusIcon,
+      keywords: ["create", "blank"],
+      perform: drawingActions.createNew,
+    },
+    {
+      label: "Import drawings",
+      category: DEFAULT_CATEGORIES.app,
+      predicate: true,
+      icon: LoadIcon,
+      keywords: ["open", "load", "file"],
+      perform: drawingActions.importFiles,
+    },
+    {
+      label: t("labels.liveCollaboration"),
+      category: DEFAULT_CATEGORIES.app,
+      predicate: isCollabAvailable,
+      keywords: ["team", "multiplayer", "share", "public", "session", "invite"],
+      icon: usersIcon,
+      perform: () => {
+        setShareDialogState({
+          isOpen: true,
+          type: "collaborationOnly",
+        });
+      },
+    },
+    {
+      label: t("roomDialog.button_stopSession"),
+      category: DEFAULT_CATEGORIES.app,
+      predicate: () => !!collabAPI?.isCollaborating(),
+      keywords: [
+        "stop",
+        "session",
+        "end",
+        "leave",
+        "close",
+        "exit",
+        "collaboration",
+      ],
+      perform: () => {
+        if (collabAPI) {
+          collabAPI.stopCollaboration();
+          if (!collabAPI.isCollaborating()) {
+            setShareDialogState({ isOpen: false });
+          }
+        }
+      },
+    },
+    {
+      label: t("labels.share"),
+      category: DEFAULT_CATEGORIES.app,
+      predicate: isCollabAvailable,
+      icon: share,
+      keywords: [
+        "link",
+        "shareable",
+        "readonly",
+        "export",
+        "publish",
+        "snapshot",
+        "url",
+        "collaborate",
+        "invite",
+      ],
+      perform: async () => {
+        setShareDialogState({ isOpen: true, type: "share" });
+      },
+    },
+    {
+      label: t("labels.installPWA"),
+      category: DEFAULT_CATEGORIES.app,
+      predicate: () => !!pwaEvent,
+      perform: () => {
+        if (pwaEvent) {
+          pwaEvent.prompt();
+          pwaEvent.userChoice.then(() => {
+            // event cannot be reused, but we'll hopefully
+            // grab new one as the event should be fired again
+            pwaEvent = null;
+          });
+        }
+      },
+    },
+  ];
+
   // browsers generally prevent infinite self-embedding, there are
   // cases where it still happens, and while we disallow self-embedding
   // by not whitelisting our own origin, this serves as an additional guard
@@ -1032,110 +1130,11 @@ const ExcalidrawWrapper = ({ drawing }: { drawing: DrawingSession }) => {
           </ErrorDialog>
         )}
 
-        <CommandPalette
-          customCommandPaletteItems={[
-            {
-              label: "All drawings",
-              category: DEFAULT_CATEGORIES.app,
-              predicate: true,
-              icon: gridIcon,
-              keywords: ["home", "projects", "switch", "open"],
-              perform: drawingActions.showAll,
-            },
-            {
-              label: "New drawing",
-              category: DEFAULT_CATEGORIES.app,
-              predicate: true,
-              icon: PlusIcon,
-              keywords: ["create", "blank"],
-              perform: drawingActions.createNew,
-            },
-            {
-              label: "Import drawings",
-              category: DEFAULT_CATEGORIES.app,
-              predicate: true,
-              icon: LoadIcon,
-              keywords: ["open", "load", "file"],
-              perform: drawingActions.importFiles,
-            },
-            {
-              label: t("labels.liveCollaboration"),
-              category: DEFAULT_CATEGORIES.app,
-              predicate: isCollabAvailable,
-              keywords: [
-                "team",
-                "multiplayer",
-                "share",
-                "public",
-                "session",
-                "invite",
-              ],
-              icon: usersIcon,
-              perform: () => {
-                setShareDialogState({
-                  isOpen: true,
-                  type: "collaborationOnly",
-                });
-              },
-            },
-            {
-              label: t("roomDialog.button_stopSession"),
-              category: DEFAULT_CATEGORIES.app,
-              predicate: () => !!collabAPI?.isCollaborating(),
-              keywords: [
-                "stop",
-                "session",
-                "end",
-                "leave",
-                "close",
-                "exit",
-                "collaboration",
-              ],
-              perform: () => {
-                if (collabAPI) {
-                  collabAPI.stopCollaboration();
-                  if (!collabAPI.isCollaborating()) {
-                    setShareDialogState({ isOpen: false });
-                  }
-                }
-              },
-            },
-            {
-              label: t("labels.share"),
-              category: DEFAULT_CATEGORIES.app,
-              predicate: isCollabAvailable,
-              icon: share,
-              keywords: [
-                "link",
-                "shareable",
-                "readonly",
-                "export",
-                "publish",
-                "snapshot",
-                "url",
-                "collaborate",
-                "invite",
-              ],
-              perform: async () => {
-                setShareDialogState({ isOpen: true, type: "share" });
-              },
-            },
-            {
-              label: t("labels.installPWA"),
-              category: DEFAULT_CATEGORIES.app,
-              predicate: () => !!pwaEvent,
-              perform: () => {
-                if (pwaEvent) {
-                  pwaEvent.prompt();
-                  pwaEvent.userChoice.then(() => {
-                    // event cannot be reused, but we'll hopefully
-                    // grab new one as the event should be fired again
-                    pwaEvent = null;
-                  });
-                }
-              },
-            },
-          ]}
+        <AppCommandPalette
+          commands={commands}
+          drawing={drawing}
+          drawingActions={drawingActions}
+          setTheme={setAppTheme}
         />
         {isVisualDebuggerEnabled() && excalidrawAPI && (
           <DebugCanvas

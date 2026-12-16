@@ -1,0 +1,23 @@
+.excalidraw.home-palette {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 20;
+  display: block;
+  width: min(45rem, calc(100vw - 2rem));
+  height: auto;
+  max-height: calc(100vh - 2rem);
+  overflow: visible;
+  background: none;
+  transform: translate(-50%, -50%);
+
+  .command-palette-dialog .Modal__content {
+    height: auto;
+    max-height: calc(100vh - 2rem);
+  }
+
+  .Island {
+    border-radius: inherit;
+    box-shadow: none;
+  }
+}
