@@ -11,7 +11,11 @@ import type {
   ToolInfo,
 } from "./protocol";
 
-type ToolResult = { content: ToolContent[]; isError: boolean };
+type ToolResult = {
+  content: ToolContent[];
+  isError: boolean;
+  isLeaving?: boolean;
+};
 
 type Hello = Extract<PageMessage, { type: "hello" }>;
 
@@ -42,6 +46,9 @@ export class Session {
   private calls = new Map<number, (result: ToolResult) => void>();
   private nextId = 1;
   private onPage: (() => void)[] = [];
+  private lastCall: Promise<unknown> = Promise.resolve();
+  /** where the person is, if Claude wasn't told yet */
+  private newContext: string | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
@@ -50,12 +57,14 @@ export class Session {
     private onEnd: () => void,
   ) {}
 
-  attach(page: WebSocket, { tools, instructions }: Hello) {
+  attach(page: WebSocket, { tools, instructions, context }: Hello) {
     const previous = this.page;
     this.page = page;
     previous?.close(REPLACED_CODE);
     this.tools = tools;
     this.instructions = instructions;
+    this.newContext = context;
+    this.failCalls();
     page.on("close", () => {
       if (this.page === page) {
         this.page = null;
@@ -79,12 +88,24 @@ export class Session {
     }
   }
 
-  async call(
+  /** One at a time, as a call can change what the next ones apply to. */
+  call(name: string, input: Record<string, unknown>): Promise<ToolResult> {
+    const { claude } = this;
+    const result = this.lastCall.then(() =>
+      claude && claude === this.claude
+        ? this.callPage(name, input)
+        : failure("The person stopped this"),
+    );
+    this.lastCall = result;
+    return result;
+  }
+
+  private async callPage(
     name: string,
     input: Record<string, unknown>,
   ): Promise<ToolResult> {
     this.stayAlive();
-    if (!(await this.waitForPage())) {
+    if (!this.page && !(await this.waitForPage())) {
       return failure("The person closed the tab");
     }
     if (!this.tools.some((tool) => tool.name === name)) {
@@ -95,10 +116,23 @@ export class Session {
       );
     }
     const callId = this.nextId++;
-    return new Promise((resolve) => {
-      this.calls.set(callId, resolve);
-      this.send({ type: "call", callId, name, input });
-    });
+    const { content, isError, isLeaving } = await new Promise<ToolResult>(
+      (resolve) => {
+        this.calls.set(callId, resolve);
+        this.send({ type: "call", callId, name, input });
+      },
+    );
+    if (isLeaving) {
+      await this.waitForPage();
+    }
+    const context = this.newContext;
+    this.newContext = null;
+    return {
+      content: context
+        ? [...content, { type: "text", text: inTag("context", context) }]
+        : content,
+      isError,
+    };
   }
 
   end() {
@@ -112,6 +146,7 @@ export class Session {
 
   private ask(text: string, context: string) {
     this.stop();
+    this.newContext = null;
     const earlier = this.claude ? [] : this.exchanges;
     this.exchanges = [
       ...this.exchanges,
@@ -196,12 +231,10 @@ export class Session {
   }
 
   private async waitForPage() {
-    if (!this.page) {
-      await new Promise<void>((resolve) => {
-        this.onPage.push(resolve);
-        setTimeout(resolve, RETURN_TIMEOUT);
-      });
-    }
+    await new Promise<void>((resolve) => {
+      this.onPage.push(resolve);
+      setTimeout(resolve, RETURN_TIMEOUT);
+    });
     return !!this.page;
   }
 

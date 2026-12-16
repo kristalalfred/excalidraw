@@ -30,6 +30,7 @@ afterEach(() => bridge.close());
 const openPage = async (
   tools: Record<string, () => string>,
   sessionId = "session",
+  context = "at home",
 ) => {
   const socket = new WebSocket(bridge.url, { origin: ORIGIN });
   let exchanges: Exchange[] = [];
@@ -49,9 +50,10 @@ const openPage = async (
       callId: message.callId,
       content: [{ type: "text", text }],
       isError: false,
+      isLeaving: text === "leaving",
     });
     if (text === "leaving") {
-      socket.close();
+      setTimeout(() => socket.close(), 50);
     }
   });
   await new Promise((resolve) => socket.on("open", resolve));
@@ -59,6 +61,7 @@ const openPage = async (
     type: "hello",
     sessionId,
     instructions: "",
+    context,
     tools: Object.keys(tools).map((name) => ({
       name,
       activity: `Doing ${name}`,
@@ -100,12 +103,21 @@ describe("bridge to Claude Code", () => {
   });
 
   it("carries on in the page the tab goes to", async () => {
-    const home = await openPage({ open: () => "leaving" });
+    const home = await openPage({
+      open: () => "leaving",
+      zoom: () => "wrong page",
+    });
     home.ask("open then zoom");
     await new Promise((resolve) => home.socket.on("close", resolve));
 
-    const editor = await openPage({ zoom: () => "zoomed" });
-    expect((await editor.waitFor("done")).answer).toBe("leaving, zoomed");
+    const editor = await openPage(
+      { zoom: () => "zoomed" },
+      "session",
+      "in a drawing",
+    );
+    expect((await editor.waitFor("done")).answer).toBe(
+      "leaving <context>\nin a drawing\n</context>, zoomed",
+    );
   });
 
   it("refuses tools the page doesn't have", async () => {

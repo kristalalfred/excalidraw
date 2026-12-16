@@ -46,7 +46,7 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
       name,
       arguments: { from: request },
     });
-    results.push(content[0].text);
+    results.push(content.map(({ text }) => text).join(" "));
   }
   emit({ type: "result", is_error: false, result: results.join(", ") });
 });

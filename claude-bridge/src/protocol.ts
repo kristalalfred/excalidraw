@@ -23,6 +23,8 @@ export type PageMessage =
       type: "hello";
       sessionId: string;
       instructions: string;
+      /** where the person is */
+      context: string;
       tools: ToolInfo[];
     }
   | { type: "ask"; text: string; context: string }
@@ -32,6 +34,8 @@ export type PageMessage =
       callId: number;
       content: ToolContent[];
       isError: boolean;
+      /** whether the page now makes way for another one */
+      isLeaving?: boolean;
     };
 
 export type BridgeMessage =
