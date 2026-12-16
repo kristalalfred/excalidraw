@@ -3,7 +3,7 @@ default:
 
 # Run the app and the drawings server with live reload
 dev port="3033":
-    cd excalidraw-app && VITE_APP_ENABLE_ESLINT=false pnpm exec vite --port {{port}} --strictPort --open false
+    cd excalidraw-app && VITE_APP_ENABLE_ESLINT=false pnpm exec vite --port {{port}} --strictPort --no-open
 
 build:
     pnpm build
