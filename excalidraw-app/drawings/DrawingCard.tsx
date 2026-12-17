@@ -35,6 +35,7 @@ export type DrawingCardActions = {
   rename: (drawing: DrawingInfo, name: string) => void;
   duplicate: (drawing: DrawingInfo) => void;
   move: (drawing: DrawingInfo, projectId: string | null) => void;
+  share: (drawing: DrawingInfo, isShared: boolean) => void;
   trash: (drawing: DrawingInfo) => void;
   restore: (drawing: DrawingInfo) => void;
   deleteForever: (drawing: DrawingInfo) => void;
@@ -69,7 +70,7 @@ const CardMenu = ({
           <DropdownMenu.Item onSelect={() => actions.restore(drawing)}>
             Restore
           </DropdownMenu.Item>
-          {drawing.canDelete && (
+          {drawing.canManage && (
             <DropdownMenu.Item
               className="home-menu__danger"
               onSelect={() => actions.deleteForever(drawing)}
@@ -84,7 +85,14 @@ const CardMenu = ({
           <DropdownMenu.Item onSelect={() => actions.duplicate(drawing)}>
             Duplicate
           </DropdownMenu.Item>
-          {projects.length > 0 && (
+          {drawing.canManage && !drawing.isProjectShared && (
+            <DropdownMenu.Item
+              onSelect={() => actions.share(drawing, !drawing.isShared)}
+            >
+              {drawing.isShared ? "Stop sharing" : "Share with everyone"}
+            </DropdownMenu.Item>
+          )}
+          {drawing.canManage && projects.length > 0 && (
             <DropdownMenu.Sub>
               <DropdownMenu.SubTrigger>Move to</DropdownMenu.SubTrigger>
               <DropdownMenu.SubContent className="home-menu" sideOffset={4}>
@@ -99,7 +107,7 @@ const CardMenu = ({
                     </DropdownMenu.RadioItem>
                   ))}
                   <DropdownMenu.RadioItem value="">
-                    No project
+                    No folder
                     <DropdownMenu.ItemIndicator>✓</DropdownMenu.ItemIndicator>
                   </DropdownMenu.RadioItem>
                 </DropdownMenu.RadioGroup>
@@ -146,7 +154,7 @@ export const DrawingCard = ({
   return (
     <li
       className="drawing-card"
-      draggable={!isRenaming && !drawing.trashedAt}
+      draggable={!isRenaming && !drawing.trashedAt && drawing.canManage}
       onDragStart={(event) => {
         event.dataTransfer.setData(DRAWING_DRAG_TYPE, drawing.id);
         event.dataTransfer.effectAllowed = "move";
@@ -185,6 +193,9 @@ export const DrawingCard = ({
           )}
           <span className="drawing-card__meta">
             {projectName && <span>{projectName}</span>}
+            {(drawing.isShared || drawing.isProjectShared) && (
+              <span>Shared</span>
+            )}
             <time dateTime={drawing.updatedAt}>
               {formatAge(drawing.updatedAt)}
             </time>

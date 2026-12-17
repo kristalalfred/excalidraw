@@ -65,7 +65,7 @@ export const AppCommandPalette = ({
   const { openDialog, isLoading } = useUIAppState();
   const { libraryItems } = useAtomValue(libraryItemsAtom);
   const list = useDrawingList(openDialog?.name === "commandPalette");
-  const { name, goTo, rename } = drawingActions;
+  const { name, goTo, refresh, rename } = drawingActions;
 
   const openCommands = useMemo(
     () =>
@@ -122,7 +122,7 @@ export const AppCommandPalette = ({
         }
         return {};
       },
-      onChange: async () => {},
+      onChange: refresh,
       setTheme,
     });
 
@@ -132,16 +132,7 @@ export const AppCommandPalette = ({
         ...editorTools,
         change_drawing: async (input) => {
           const output = await libraryTools.change_drawing(input);
-          if (input.id !== id) {
-            return output;
-          }
-          if (input.name) {
-            await rename(input.name);
-          }
-          if (input.project_id !== undefined) {
-            drawing.info.projectId = input.project_id;
-          }
-          return input.trashed
+          return input.id === id && input.trashed
             ? {
                 text: "Moved to the trash",
                 leave: () => goTo(getProjectUrl(drawing.info.projectId)),
@@ -159,7 +150,7 @@ export const AppCommandPalette = ({
     getCommands,
     getContext,
     goTo,
-    rename,
+    refresh,
     setTheme,
   ]);
 

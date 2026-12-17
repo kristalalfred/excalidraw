@@ -16,7 +16,7 @@ export const getOpenCommands = (
     ...projects.map(({ id, name }) => ({
       id: `project-${id}`,
       label: name,
-      category: "Projects",
+      category: "Folders",
       searchOnly: true,
       icon: gridIcon,
       perform: () => open(getProjectUrl(id)),

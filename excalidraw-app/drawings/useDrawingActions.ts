@@ -3,10 +3,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
-import { changeDrawing, createDrawing } from "./api";
+import { changeDrawing, createDrawing, listDrawings } from "./api";
 import { importFiles, pickFiles } from "./importFiles";
 import { getDrawingUrl, getProjectUrl } from "./location";
 
+import type { DrawingInfo } from "../../drawings-server/src/types";
 import type { DrawingSession } from "./DrawingSession";
 
 export const useDrawingActions = (
@@ -14,11 +15,20 @@ export const useDrawingActions = (
   excalidrawAPI: ExcalidrawImperativeAPI | null,
 ) => {
   const { id } = drawing.info;
-  const [name, setName] = useState(drawing.info.name);
+  const [info, setInfo] = useState(drawing.info);
+  const { name } = info;
 
   useEffect(() => {
     document.title = name;
   }, [name]);
+
+  const update = useCallback(
+    (info: DrawingInfo) => {
+      Object.assign(drawing.info, info);
+      setInfo(info);
+    },
+    [drawing],
+  );
 
   const save = useCallback(async () => {
     if (excalidrawAPI && !excalidrawAPI.getAppState().isLoading) {
@@ -36,11 +46,13 @@ export const useDrawingActions = (
     async (action: () => Promise<unknown>) => {
       try {
         await action();
+        return true;
       } catch (error: any) {
         console.error(error);
         excalidrawAPI?.updateScene({
           appState: { errorMessage: error.message },
         });
+        return false;
       }
     },
     [excalidrawAPI],
@@ -58,7 +70,19 @@ export const useDrawingActions = (
     () => ({
       rename: (newName: string) =>
         attempt(async () => {
-          setName((await changeDrawing(id, { name: newName })).name);
+          update(await changeDrawing(id, { name: newName }));
+        }),
+      setShared: (isShared: boolean) =>
+        attempt(async () => {
+          update(await changeDrawing(id, { isShared }));
+        }),
+      refresh: () =>
+        attempt(async () => {
+          const { drawings } = await listDrawings();
+          const latest = drawings.find((drawing) => drawing.id === id);
+          if (latest) {
+            update(latest);
+          }
         }),
       goTo: leaveTo,
       showAll: () => leaveTo(getProjectUrl(drawing.info.projectId)),
@@ -87,7 +111,7 @@ export const useDrawingActions = (
           }
         }),
     }),
-    [attempt, leaveTo, id, drawing],
+    [attempt, update, leaveTo, id, drawing],
   );
 
   useEffect(() => {
@@ -107,7 +131,7 @@ export const useDrawingActions = (
     return () => window.removeEventListener(EVENT.KEYDOWN, onKeyDown, true);
   }, [actions, save]);
 
-  return useMemo(() => ({ ...actions, name }), [actions, name]);
+  return useMemo(() => ({ ...actions, info, name }), [actions, info, name]);
 };
 
 export type DrawingActions = ReturnType<typeof useDrawingActions>;

@@ -16,18 +16,29 @@ import type {
 
 const CAN_OPEN_PROJECT = "(projects.owner_id = $1 or projects.is_shared)";
 
-const CAN_OPEN = `(drawings.owner_id = $1 or exists (
+const CAN_OPEN = `(drawings.owner_id = $1 or drawings.is_shared or exists (
   select 1 from projects
   where projects.id = drawings.project_id and ${CAN_OPEN_PROJECT}
 ))`;
 
-const CAN_DELETE = `(drawings.owner_id = $1 or exists (
+const CAN_MANAGE = `(drawings.owner_id = $1 or exists (
   select 1 from projects
   where projects.id = drawings.project_id and projects.owner_id = $1
 ))`;
 
-const INFO_COLUMNS = `id, name, project_id, version, updated_at, trashed_at,
-  thumbnail_version, ${CAN_DELETE} as can_delete`;
+const IS_PROJECT_SHARED = `exists (
+  select 1 from projects
+  where projects.id = drawings.project_id and projects.is_shared
+)`;
+
+const OPENABLE_PROJECT_ID = `(
+  select projects.id from projects
+  where projects.id = drawings.project_id and ${CAN_OPEN_PROJECT}
+)`;
+
+const INFO_COLUMNS = `id, name, version, updated_at, trashed_at,
+  thumbnail_version, is_shared, ${OPENABLE_PROJECT_ID} as project_id,
+  ${IS_PROJECT_SHARED} as is_project_shared, ${CAN_MANAGE} as can_manage`;
 
 const PROJECT_COLUMNS = "id, name, is_shared, owner_id = $1 as is_mine";
 
@@ -41,7 +52,9 @@ const toInfo = (row: Row): DrawingInfo => ({
   updatedAt: new Date(row.updated_at).toISOString(),
   trashedAt: row.trashed_at && new Date(row.trashed_at).toISOString(),
   thumbnailVersion: row.thumbnail_version,
-  canDelete: row.can_delete,
+  isShared: row.is_shared,
+  isProjectShared: row.is_project_shared,
+  canManage: row.can_manage,
 });
 
 const toProject = (row: Row): Project => ({
@@ -153,12 +166,22 @@ export class DrawingStore {
     if (changes.projectId !== undefined) {
       set.push(`project_id = $${params.push(changes.projectId) + 1}`);
     }
+    if (changes.isShared !== undefined) {
+      set.push(`is_shared = $${params.push(changes.isShared) + 1}`);
+    } else if (changes.projectId === null) {
+      set.push(
+        `is_shared = is_shared or (owner_id <> $1 and ${IS_PROJECT_SHARED})`,
+      );
+    }
     if (changes.trashed !== undefined) {
       set.push(`trashed_at = ${changes.trashed ? "now()" : "null"}`);
     }
+    const isManaging =
+      changes.projectId !== undefined || changes.isShared !== undefined;
     const [row] = await this.query(
       `update drawings set ${set.join(", ")}
-       where id = $2 and ${CAN_OPEN} returning ${INFO_COLUMNS}`,
+       where id = $2 and ${isManaging ? CAN_MANAGE : CAN_OPEN}
+       returning ${INFO_COLUMNS}`,
       params,
     );
     return row ? toInfo(row) : null;
@@ -169,10 +192,7 @@ export class DrawingStore {
       `insert into drawings
          (id, name, project_id, scene, file_ids, owner_id, thumbnail,
           thumbnail_version)
-       select $3, $4,
-         (select id from projects
-          where projects.id = drawings.project_id and ${CAN_OPEN_PROJECT}),
-         scene, file_ids, $1, thumbnail,
+       select $3, $4, ${OPENABLE_PROJECT_ID}, scene, file_ids, $1, thumbnail,
          case when thumbnail is null then null else 1 end
        from drawings where id = $2 and ${CAN_OPEN} returning ${INFO_COLUMNS}`,
       [id, newId(), name],
@@ -183,7 +203,7 @@ export class DrawingStore {
   async deleteTrashed(id: string): Promise<boolean> {
     const rows = await this.query(
       `delete from drawings
-       where id = $2 and trashed_at is not null and ${CAN_DELETE}
+       where id = $2 and trashed_at is not null and ${CAN_MANAGE}
        returning id`,
       [id],
     );
@@ -238,9 +258,17 @@ export class DrawingStore {
     return row ? toProject(row) : null;
   }
 
+  /** Keeps its drawings, shared if the project was, so nobody loses one */
   async deleteProject(id: string): Promise<boolean> {
     const rows = await this.query(
-      "delete from projects where id = $2 and owner_id = $1 returning id",
+      `with kept as (
+         update drawings set is_shared = true
+         where project_id = $2 and exists (
+           select 1 from projects
+           where id = $2 and owner_id = $1 and is_shared
+         )
+       )
+       delete from projects where id = $2 and owner_id = $1 returning id`,
       [id],
     );
     return rows.length > 0;

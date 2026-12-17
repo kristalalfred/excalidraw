@@ -56,7 +56,7 @@ export const getLibraryTools = ({
       (project) => project.id === id,
     );
     if (!project) {
-      throw new Error("There is no such project");
+      throw new Error("There is no such folder");
     }
     return project;
   };
@@ -89,10 +89,19 @@ export const getLibraryTools = ({
           mine: isMine,
         })),
         drawings: shown.map(
-          ({ id, name, projectId, updatedAt, trashedAt }) => ({
+          ({
+            id,
+            name,
+            projectId,
+            isShared,
+            isProjectShared,
+            updatedAt,
+            trashedAt,
+          }) => ({
             id,
             name,
             project_id: projectId ?? undefined,
+            shared: isShared || isProjectShared,
             edited: updatedAt.slice(0, 16),
             trashed: trashedAt ? true : undefined,
             text: shorten(
@@ -138,10 +147,27 @@ export const getLibraryTools = ({
       return { text: `Created ${name}`, ...go(getDrawingUrl(id)) };
     },
 
-    change_drawing: async ({ id, name, project_id: projectId, trashed }) => {
-      await changeDrawing(id, { name, projectId, trashed });
+    change_drawing: async ({
+      id,
+      name,
+      project_id: projectId,
+      shared,
+      trashed,
+    }) => {
+      if (shared) {
+        const { name } = await getDrawing(id);
+        confirm(`Share "${name}" with everyone who has an account?`);
+      }
+      const { isProjectShared } = await changeDrawing(id, {
+        name,
+        projectId,
+        isShared: shared,
+        trashed,
+      });
       await onChange();
-      return "Changed";
+      return shared === false && isProjectShared
+        ? "Changed, but its folder is still shared, and so it is too"
+        : "Changed";
     },
 
     duplicate_drawing: async ({ id, name }) => {
@@ -181,7 +207,7 @@ export const getLibraryTools = ({
 
     delete_project: async ({ id }) => {
       const { name } = await findProject(id);
-      confirm(`Delete the project "${name}"? Its drawings are kept.`);
+      confirm(`Delete the folder "${name}"? Its drawings are kept.`);
       await deleteProject(id);
       await onChange();
       return "Deleted";

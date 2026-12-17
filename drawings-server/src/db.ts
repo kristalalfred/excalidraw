@@ -53,6 +53,7 @@ const SCHEMA = [
   "alter table projects add column if not exists owner_id text references users (id)",
   "alter table projects add column if not exists is_shared boolean not null default false",
   "alter table drawings add column if not exists owner_id text references users (id)",
+  "alter table drawings add column if not exists is_shared boolean not null default false",
 ];
 
 const connect = async (databaseUrl: string): Promise<Db> => {

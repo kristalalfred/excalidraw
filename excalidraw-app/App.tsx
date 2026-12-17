@@ -76,6 +76,7 @@ import CustomStats from "./CustomStats";
 import {
   Provider,
   useAtom,
+  useSetAtom,
   useAtomValue,
   useAtomWithInitialValue,
   appJotaiStore,
@@ -119,7 +120,7 @@ import {
   LocalData,
 } from "./data/LocalData";
 import { isBrowserStorageStateNewer } from "./data/tabSync";
-import { ShareDialog, shareDialogStateAtom } from "./share/ShareDialog";
+import { isShareDialogOpenAtom, ShareDialog } from "./share/ShareDialog";
 import CollabError, { collabErrorIndicatorAtom } from "./collab/CollabError";
 import { useHandleAppTheme } from "./useHandleAppTheme";
 import { getPreferredLanguage } from "./app-language/language-detector";
@@ -393,7 +394,7 @@ const ExcalidrawWrapper = ({ drawing }: { drawing: DrawingSession }) => {
     }, VERSION_TIMEOUT);
   }, []);
 
-  const [, setShareDialogState] = useAtom(shareDialogStateAtom);
+  const setIsShareDialogOpen = useSetAtom(isShareDialogOpenAtom);
   const [collabAPI] = useAtom(collabAPIAtom);
   const [isCollaborating] = useAtomWithInitialValue(isCollaboratingAtom, () => {
     return isCollaborationLink(window.location.href);
@@ -825,15 +826,15 @@ const ExcalidrawWrapper = ({ drawing }: { drawing: DrawingSession }) => {
 
   useEffect(() => {
     if (!isCollabAvailable) {
-      setShareDialogState({ isOpen: false });
+      setIsShareDialogOpen(false);
     }
-  }, [isCollabAvailable, setShareDialogState]);
+  }, [isCollabAvailable, setIsShareDialogOpen]);
 
   const drawingActions = useDrawingActions(drawing, excalidrawAPI);
 
-  const onCollabDialogOpen = useCallback(
-    () => setShareDialogState({ isOpen: true, type: "collaborationOnly" }),
-    [setShareDialogState],
+  const openShareDialog = useCallback(
+    () => setIsShareDialogOpen(true),
+    [setIsShareDialogOpen],
   );
 
   // ---------------------------------------------------------------------------
@@ -892,7 +893,7 @@ const ExcalidrawWrapper = ({ drawing }: { drawing: DrawingSession }) => {
       category: DEFAULT_CATEGORIES.app,
       predicate: true,
       icon: gridIcon,
-      keywords: ["home", "projects", "switch", "open"],
+      keywords: ["home", "folders", "switch", "open"],
       perform: drawingActions.showAll,
     },
     {
@@ -917,12 +918,7 @@ const ExcalidrawWrapper = ({ drawing }: { drawing: DrawingSession }) => {
       predicate: isCollabAvailable,
       keywords: ["team", "multiplayer", "share", "public", "session", "invite"],
       icon: usersIcon,
-      perform: () => {
-        setShareDialogState({
-          isOpen: true,
-          type: "collaborationOnly",
-        });
-      },
+      perform: openShareDialog,
     },
     {
       label: t("roomDialog.button_stopSession"),
@@ -941,7 +937,7 @@ const ExcalidrawWrapper = ({ drawing }: { drawing: DrawingSession }) => {
         if (collabAPI) {
           collabAPI.stopCollaboration();
           if (!collabAPI.isCollaborating()) {
-            setShareDialogState({ isOpen: false });
+            setIsShareDialogOpen(false);
           }
         }
       },
@@ -954,17 +950,12 @@ const ExcalidrawWrapper = ({ drawing }: { drawing: DrawingSession }) => {
       keywords: [
         "link",
         "shareable",
-        "readonly",
-        "export",
         "publish",
-        "snapshot",
         "url",
         "collaborate",
         "invite",
       ],
-      perform: async () => {
-        setShareDialogState({ isOpen: true, type: "share" });
-      },
+      perform: openShareDialog,
     },
     {
       label: t("labels.installPWA"),
@@ -1059,9 +1050,7 @@ const ExcalidrawWrapper = ({ drawing }: { drawing: DrawingSession }) => {
               {({ collapsed }) => (
                 <LiveCollaborationTrigger
                   isCollaborating={isCollaborating}
-                  onSelect={() =>
-                    setShareDialogState({ isOpen: true, type: "share" })
-                  }
+                  onSelect={openShareDialog}
                   editorInterface={editorInterface}
                   iconOnly={collapsed}
                 />
@@ -1076,7 +1065,7 @@ const ExcalidrawWrapper = ({ drawing }: { drawing: DrawingSession }) => {
         </Region>
         <AppMainMenu
           drawingActions={drawingActions}
-          onCollabDialogOpen={onCollabDialogOpen}
+          onCollabDialogOpen={openShareDialog}
           isCollaborating={isCollaborating}
           isCollabEnabled={isCollabAvailable}
           theme={appTheme}
@@ -1084,7 +1073,7 @@ const ExcalidrawWrapper = ({ drawing }: { drawing: DrawingSession }) => {
         />
         <AppWelcomeScreen
           onImport={drawingActions.importFiles}
-          onCollabDialogOpen={onCollabDialogOpen}
+          onCollabDialogOpen={openShareDialog}
           isCollabEnabled={isCollabAvailable}
         />
         <AppFooter onChange={() => excalidrawAPI?.refresh()} />
@@ -1107,22 +1096,7 @@ const ExcalidrawWrapper = ({ drawing }: { drawing: DrawingSession }) => {
           <Collab excalidrawAPI={excalidrawAPI} />
         )}
 
-        <ShareDialog
-          collabAPI={collabAPI}
-          onExportToBackend={async () => {
-            if (excalidrawAPI) {
-              try {
-                await onExportToBackend(
-                  excalidrawAPI.getSceneElements(),
-                  excalidrawAPI.getAppState(),
-                  excalidrawAPI.getFiles(),
-                );
-              } catch (error: any) {
-                setErrorMessage(error.message);
-              }
-            }
-          }}
-        />
+        <ShareDialog collabAPI={collabAPI} drawingActions={drawingActions} />
 
         {errorMessage && (
           <ErrorDialog onClose={() => setErrorMessage("")}>

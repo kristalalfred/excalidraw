@@ -39,7 +39,7 @@ export const QRCode = ({ value }: QRCodeProps) => {
 
   if (!svgData) {
     return (
-      <div className="ShareDialog__active__qrcode ShareDialog__active__qrcode--loading">
+      <div className="ShareDialog__qrcode ShareDialog__qrcode--loading">
         <Spinner />
       </div>
     );
@@ -47,7 +47,7 @@ export const QRCode = ({ value }: QRCodeProps) => {
 
   return (
     <div
-      className="ShareDialog__active__qrcode"
+      className="ShareDialog__qrcode"
       role="img"
       aria-label="QR code for collaboration link"
       dangerouslySetInnerHTML={{ __html: svgData }}

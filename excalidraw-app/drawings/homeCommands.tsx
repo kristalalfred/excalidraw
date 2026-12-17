@@ -51,10 +51,10 @@ export const getHomeCommands = ({
     perform: createDrawing,
   },
   {
-    label: "New project",
+    label: "New folder",
     category: CATEGORY,
     icon: PlusIcon,
-    keywords: ["create", "folder"],
+    keywords: ["create", "project"],
     prompt: { placeholder: "Name" },
     perform: ({ text }) => text && createProject(text),
   },

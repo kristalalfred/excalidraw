@@ -88,14 +88,14 @@ const ELEMENT = {
 };
 
 const DRAWING_ID = text("Id of the drawing");
-const PROJECT_ID = text("Id of the project");
+const PROJECT_ID = text("Id of the folder");
 
 export const TOOLS: ToolInfo[] = [
   {
     name: "list_drawings",
     activity: "Looking through the drawings",
     description:
-      "Lists the projects and drawings, each with the start of what is written in it. Use it to find a drawing.",
+      "Lists the folders, as projects, and the drawings, each with the start of what is written in it. Use it to find a drawing.",
     inputSchema: object({
       containing: text(
         "Only drawings with any of these words in their name or text, with more of that text",
@@ -140,12 +140,13 @@ export const TOOLS: ToolInfo[] = [
     name: "change_drawing",
     activity: "Changing the drawing",
     description:
-      "Renames a drawing, moves it to a project (null for none), or moves it to or out of the trash.",
+      "Renames a drawing, moves it to a folder (null for none), shares it with everyone who has an account or stops sharing it, or moves it to or out of the trash. The person is asked to confirm sharing.",
     inputSchema: object(
       {
         id: DRAWING_ID,
         name: text(),
         project_id: { type: ["string", "null"] },
+        shared: boolean(),
         trashed: boolean(),
       },
       ["id"],
@@ -166,24 +167,24 @@ export const TOOLS: ToolInfo[] = [
   },
   {
     name: "create_project",
-    activity: "Creating a project",
-    description: "Creates a project that drawings can be moved to.",
+    activity: "Creating a folder",
+    description: "Creates a folder that drawings can be moved to.",
     inputSchema: object({ name: text() }, ["name"]),
   },
   {
     name: "change_project",
-    activity: "Changing the project",
+    activity: "Changing the folder",
     description:
-      "Renames a project, or shares it with everyone who has an account or stops sharing it. The person is asked to confirm sharing.",
+      "Renames a folder, or shares it with everyone who has an account or stops sharing it. The person is asked to confirm sharing.",
     inputSchema: object({ id: PROJECT_ID, name: text(), shared: boolean() }, [
       "id",
     ]),
   },
   {
     name: "delete_project",
-    activity: "Deleting the project",
+    activity: "Deleting the folder",
     description:
-      "Deletes a project but keeps its drawings. The person is asked to confirm.",
+      "Deletes a folder but keeps its drawings. The person is asked to confirm.",
     inputSchema: object({ id: PROJECT_ID }, ["id"]),
   },
   {

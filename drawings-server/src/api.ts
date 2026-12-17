@@ -191,12 +191,13 @@ const DRAWING_ROUTES: Route<DrawingStore>[] = [
     "PATCH",
     /^\/api\/drawings\/([\w-]+)$/,
     async ({ params: [id], json }, store) => {
-      const { name, projectId, trashed } = await json();
+      const { name, projectId, isShared, trashed } = await json();
       return {
         json: found(
           await store.change(id, {
             name: name === undefined ? undefined : requireName(name),
             projectId,
+            isShared,
             trashed,
           }),
         ),

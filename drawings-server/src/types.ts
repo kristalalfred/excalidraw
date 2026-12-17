@@ -27,7 +27,11 @@ export type DrawingInfo = {
   updatedAt: string;
   trashedAt: string | null;
   thumbnailVersion: number | null;
-  canDelete: boolean;
+  /** whether everyone with an account can open it, wherever it is */
+  isShared: boolean;
+  isProjectShared: boolean;
+  /** whether the user can share, move and delete it */
+  canManage: boolean;
 };
 
 export type DrawingList = {
@@ -63,6 +67,7 @@ export type ProjectChanges = {
 export type DrawingChanges = {
   name?: string;
   projectId?: string | null;
+  isShared?: boolean;
   trashed?: boolean;
 };
 

@@ -15,7 +15,9 @@ export const createDrawingData = (
   updatedAt: new Date(0).toISOString(),
   trashedAt: null,
   thumbnailVersion: null,
-  canDelete: true,
+  isShared: false,
+  isProjectShared: false,
+  canManage: true,
   scene,
 });
 

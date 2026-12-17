@@ -447,7 +447,7 @@ describe("sharing", () => {
       ).status,
     ).toBe(200);
     await ada.call("PATCH", `/api/drawings/${id}`, { trashed: true });
-    expect((await listOf(ada)).drawings[0].canDelete).toBe(false);
+    expect((await listOf(ada)).drawings[0].canManage).toBe(false);
     expect((await ada.call("DELETE", `/api/drawings/${id}`)).status).toBe(404);
     expect(
       (await ada.call("DELETE", `/api/projects/${project.id}`)).status,
@@ -475,5 +475,84 @@ describe("sharing", () => {
       name: "Copy",
     });
     expect(copy.body.projectId).toBeNull();
+  });
+
+  it("opens one drawing to everyone without opening its project", async () => {
+    const ada = await addMember("Ada");
+    const project = await createProject(owner, "Plans");
+    const { id } = await create("Plan", { projectId: project.id });
+    await create("Secret", { projectId: project.id });
+    const change = (client: Client, changes: object) =>
+      client.call("PATCH", `/api/drawings/${id}`, changes);
+
+    expect((await change(ada, { isShared: true })).status).toBe(404);
+    expect((await change(owner, { isShared: true })).body).toMatchObject({
+      isShared: true,
+      projectId: project.id,
+    });
+    expect(await listOf(ada)).toEqual({
+      projects: [],
+      drawings: [
+        expect.objectContaining({
+          name: "Plan",
+          projectId: null,
+          canManage: false,
+        }),
+      ],
+    });
+
+    const theirs = await createProject(ada, "Ada's");
+    expect((await change(ada, { isShared: false })).status).toBe(404);
+    expect((await change(ada, { projectId: theirs.id })).status).toBe(404);
+
+    await change(owner, { isShared: false });
+    expect((await ada.call("GET", `/api/drawings/${id}`)).status).toBe(404);
+  });
+
+  it("keeps every drawing with everyone when a shared project is deleted", async () => {
+    const ada = await addMember("Ada");
+    const project = await createProject(owner, "Team");
+    await call("PATCH", `/api/projects/${project.id}`, { isShared: true });
+    await create("Owner's", { projectId: project.id });
+    await ada.call("POST", "/api/drawings", {
+      name: "Ada's",
+      projectId: project.id,
+    });
+    await call("DELETE", `/api/projects/${project.id}`);
+
+    for (const client of [owner, ada]) {
+      const { projects, drawings } = await listOf(client);
+      expect(projects).toEqual([]);
+      expect(drawings.map(({ name }) => name).sort()).toEqual([
+        "Ada's",
+        "Owner's",
+      ]);
+      expect(drawings.map(({ projectId }) => projectId)).toEqual([null, null]);
+    }
+  });
+
+  it("keeps drawings private when a private project is deleted", async () => {
+    const ada = await addMember("Ada");
+    const project = await createProject(owner, "Plans");
+    await create("Plan", { projectId: project.id });
+    await call("DELETE", `/api/projects/${project.id}`);
+
+    expect((await list()).drawings).toHaveLength(1);
+    expect((await listOf(ada)).drawings).toEqual([]);
+  });
+
+  it("keeps someone else's drawing when taking it out of a shared project", async () => {
+    const ada = await addMember("Ada");
+    const project = await createProject(owner, "Team");
+    await call("PATCH", `/api/projects/${project.id}`, { isShared: true });
+    const { id } = (
+      await ada.call<DrawingInfo>("POST", "/api/drawings", {
+        name: "Ada's",
+        projectId: project.id,
+      })
+    ).body;
+    await call("PATCH", `/api/drawings/${id}`, { projectId: null });
+
+    expect((await call("GET", `/api/drawings/${id}`)).status).toBe(200);
   });
 });

@@ -80,7 +80,7 @@ export const Home = ({ user }: { user: User }) => {
   const { editorTheme, setAppTheme } = useHandleAppTheme();
   const isDark = editorTheme === THEME.DARK;
   const [list, setList] = useState<DrawingList | null>(null);
-  const [place, setPlace] = useState(() => getPlace());
+  const [requestedPlace, setPlace] = useState(() => getPlace());
   const [search, setSearch] = useState("");
   const [notice, setNotice] = useState<Notice | null>(null);
   const [isBusy, setIsBusy] = useState(false);
@@ -90,9 +90,11 @@ export const Home = ({ user }: { user: User }) => {
   const dragDepthRef = useRef(0);
 
   const project =
-    place.type === "project"
-      ? list?.projects.find(({ id }) => id === place.id)
+    requestedPlace.type === "project"
+      ? list?.projects.find(({ id }) => id === requestedPlace.id)
       : undefined;
+  const isProjectGone = !!list && requestedPlace.type === "project" && !project;
+  const place: Place = isProjectGone ? { type: "all" } : requestedPlace;
   const projectId = project?.id ?? null;
   const title =
     place.type === "trash" ? "Trash" : project?.name ?? "All drawings";
@@ -248,6 +250,26 @@ export const Home = ({ user }: { user: User }) => {
       duplicate: ({ id, name }) =>
         run(() => duplicateDrawing(id, `${name} copy`)),
       move: ({ id }, projectId) => run(() => changeDrawing(id, { projectId })),
+      share: ({ id, name }, isShared) =>
+        run(async () => {
+          await changeDrawing(id, { isShared });
+          setNotice(
+            isShared
+              ? {
+                  text: `Shared ${name} with everyone`,
+                  action: {
+                    label: "Copy link",
+                    perform: () =>
+                      attempt(() =>
+                        navigator.clipboard.writeText(
+                          `${window.location.origin}${getDrawingUrl(id)}`,
+                        ),
+                      ),
+                  },
+                }
+              : { text: `Stopped sharing ${name}` },
+          );
+        }),
       trash: (drawing) =>
         run(async () => {
           await changeDrawing(drawing.id, { trashed: true });
@@ -265,7 +287,7 @@ export const Home = ({ user }: { user: User }) => {
         }
       },
     };
-  }, [run]);
+  }, [run, attempt]);
 
   const createProjectNamed = (name: string) =>
     run(async () => {
@@ -329,12 +351,13 @@ export const Home = ({ user }: { user: User }) => {
         onShare={({ id }, isShared) =>
           run(() => changeProject(id, { isShared }))
         }
-        onDelete={({ id }) =>
+        onDelete={({ id, name }) =>
           run(async () => {
             await deleteProject(id);
             if (id === projectId) {
               go({ type: "all" });
             }
+            setNotice({ text: `Deleted ${name}, kept its drawings` });
           })
         }
         onMove={(id, projectId) => run(() => changeDrawing(id, { projectId }))}

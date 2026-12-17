@@ -112,7 +112,7 @@ export const ProjectNav = ({
     drawings.filter((drawing) => isInPlace(drawing, place)).length;
 
   return (
-    <nav className="project-nav" aria-label="Projects">
+    <nav className="project-nav" aria-label="Folders">
       <ul>
         <NavItem
           label="All drawings"
@@ -123,11 +123,11 @@ export const ProjectNav = ({
         />
       </ul>
       <div className="project-nav__heading">
-        <h2>Projects</h2>
+        <h2>Folders</h2>
         <button
           type="button"
-          title="New project"
-          aria-label="New project"
+          title="New folder"
+          aria-label="New folder"
           onClick={() => setEditing("new")}
         >
           {PlusIcon}
@@ -139,7 +139,7 @@ export const ProjectNav = ({
             <li key={project.id}>
               <NameInput
                 className="home-input"
-                label="Project name"
+                label="Folder name"
                 name={project.name}
                 onDone={(name) => {
                   setEditing(null);
@@ -189,7 +189,7 @@ export const ProjectNav = ({
                       className="home-menu__danger"
                       onSelect={() => onDelete(project)}
                     >
-                      Delete project, keep drawings
+                      Delete folder, keep drawings
                     </DropdownMenu.Item>
                   </DropdownMenu.Content>
                 </DropdownMenu.Root>
@@ -201,7 +201,7 @@ export const ProjectNav = ({
           <li>
             <NameInput
               className="home-input"
-              label="Project name"
+              label="Folder name"
               name=""
               onDone={(name) => {
                 setEditing(null);
